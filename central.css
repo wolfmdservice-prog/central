@@ -40,6 +40,9 @@ main{padding-block:22px 64px}
 @keyframes gira{to{transform:rotate(360deg)}}
 /* início: grupos por estado */
 .grupo{margin-bottom:26px}
+.trilho{display:flex;gap:14px;align-items:center;margin-bottom:20px}.trilho p{overflow-wrap:anywhere}
+.pasta .anel{position:relative}.pasta .anel::after{content:"";position:absolute;inset:3px;border:1.5px solid var(--c);border-radius:50%;opacity:.45}
+.fora{margin-top:12px}.fora p{margin-bottom:6px}.pts{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-top:6px}.pts i{width:7px;height:7px;border-radius:50%;background:var(--ac)}
 .grupo>h2{font-size:clamp(15px,4.1vw,19px);display:flex;gap:11px;align-items:center;padding-bottom:9px;border-bottom:1px solid transparent;position:relative}.grupo>h2:focus{outline:none}
 .grupo>h2::before{content:"";flex:none;width:9px;height:9px;border-radius:5px;background:var(--ac);box-shadow:0 0 10px var(--ac)}
 .grupo>h2{color:var(--ac)}
