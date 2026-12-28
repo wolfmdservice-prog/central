@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="central.css?1e125655">
+<link rel="stylesheet" href="central.css?0ef21348">
 </head>
 <body>
 <div id="entra"><div>
@@ -25,6 +25,21 @@
 <label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
 <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required>
 <button class="bt f" id="bt">Entrar</button>
+</form>
+<div id="cadastra" hidden>
+<ol>
+<li>No celular, abra o Google Authenticator, ou outro aplicativo autenticador.</li>
+<li>Toque no + e em Ler QR code, e aponte para a imagem abaixo.</li>
+<li>Digite aqui o código de 6 números que aparecer lá.</li>
+</ol>
+<img id="qr" alt="QR code para o aplicativo autenticador">
+<p><a class="bt" id="leva">Estou no próprio celular: abrir o autenticador</a></p>
+<details><summary>Não consigo ler a imagem</summary><p>No aplicativo, escolha digitar a chave e copie esta:</p><p id="chave"></p></details>
+</div>
+<form id="pede" hidden>
+<label for="num">Código de 6 números</label><input id="num" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+<button class="bt f" id="bn">Conferir</button>
+<button class="bt" id="outra" type="button">Voltar para a senha</button>
 </form>
 </div></div>
 <div id="central" hidden>
@@ -75,8 +90,8 @@
 <dialog id="dlg" aria-labelledby="dt"><div class="dh"><span id="ds"></span><h2 id="dt"></h2><button class="bt" id="fecha">Fechar</button></div><div class="db" id="dc"></div></dialog>
 <div id="aviso" role="status" hidden></div>
 </div>
-<script src="supabase.js?1e125655"></script>
-<script src="config.js?1e125655"></script>
-<script src="banco.js?1e125655"></script>
+<script src="supabase.js?0ef21348"></script>
+<script src="config.js?0ef21348"></script>
+<script src="banco.js?0ef21348"></script>
 </body>
 </html>

@@ -150,4 +150,9 @@ footer{border-top:1px solid var(--line);background:var(--bg);padding-block:16px 
 #entra img{width:120px;height:120px;border-radius:28px}#entra h1{margin:20px 0 10px}#entra p{margin:0 0 18px}
 #entra label{display:block;text-align:left;font-size:15px;margin-bottom:4px}
 #entra input{font:inherit;color:inherit;width:100%;min-height:50px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);margin-bottom:14px}
-#entra button{width:100%;min-height:50px}
+#entra button,#leva{width:100%;min-height:50px}#outra{margin-top:12px}
+#entra ol{text-align:left;padding-left:22px;margin:0 0 16px}#entra li{margin-bottom:6px}
+#entra #qr{display:block;width:220px;height:220px;margin:0 auto 16px;padding:10px;background:#fff;border-radius:0}
+#leva{display:flex;align-items:center;justify-content:center;text-decoration:none}
+#cadastra details{margin-bottom:18px}#cadastra summary{cursor:pointer;min-height:44px;line-height:44px}#chave{font-family:'JetBrains Mono',monospace;overflow-wrap:anywhere;user-select:all}
+#num{font-size:24px!important;letter-spacing:.3em;text-align:center}
