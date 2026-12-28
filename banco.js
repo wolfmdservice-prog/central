@@ -9,7 +9,8 @@ const sb = supabase.createClient(C.url, C.chave, { auth: { persistSession: true,
 
 // dados: guarda por coleção e avisa a página só quando algo mudou de verdade
 const tem = Object.fromEntries(COLS.map(c => [c, new Map()])), quem = Object.fromEntries(COLS.map(c => [c, []]));
-let pronto = false, ligado = false, lendo = null;
+let pronto = false, ligado = false, lendo = null, corta = () => {}, mal = false, novas = new Set(), junta = 0;
+const tocado = new Map(); // o que chegou ao vivo, com a hora: uma leitura mais velha não desfaz
 const foto = c => ({ docs: [...tem[c]].map(([id, x]) => ({ id, data: () => structuredClone(x.dados) })), metadata: { fromCache: false } });
 // aviso no alto da página, escrito no banco em config/geral.aviso; vazio, some
 const faixa = () => { const g = tem.config.get('geral'), t = g && g.dados.aviso || ''; $('faixa').textContent = t; $('faixa').hidden = !t; };
@@ -20,33 +21,94 @@ function poe(l) {
   if (a && a.versao === l.versao && a.mudou === l.mudou) return;
   m.set(l.id, { dados: l.dados, versao: l.versao, mudou: l.mudou }); return l.colecao;
 }
-async function le() {
+// várias mudanças juntas desenham a tela uma vez só
+const logo = c => { novas.add(c); junta = junta || setTimeout(() => { junta = 0; const v = [...novas]; novas.clear(); v.forEach(avisa); sinal(); }, 80); };
+// uma leitura por vez. Presa por mais de 20 s, ou cortada na volta do segundo plano, larga e deixa a próxima começar
+function le() {
   if (lendo) return lendo;
-  return lendo = (async () => {
-    const tudo = [];
-    for (let de = 0; ; de += 1000) {
-      const { data, error } = await sb.from('docs').select('colecao,id,dados,versao,mudou').order('colecao').order('id').range(de, de + 999);
-      if (error) throw error;
-      tudo.push(...data); if (data.length < 1000) break;
-    }
-    const mexeu = new Set(), vivos = new Set(tudo.map(l => l.colecao + '/' + l.id));
-    for (const c of COLS) for (const id of tem[c].keys()) if (!vivos.has(c + '/' + id)) { tem[c].delete(id); mexeu.add(c); }
-    for (const l of tudo) { const c = poe(l); c && mexeu.add(c); }
-    const era = pronto; pronto = true; (era ? [...mexeu] : COLS).forEach(avisa); return tudo.length;
-  })().finally(() => { lendo = null; });
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000); corta = () => ctl.abort();
+  const fim = new Promise((_, n) => ctl.signal.addEventListener('abort', () => n(Error('cortada')), { once: true }));
+  const p = lendo = Promise.race([busca(ctl.signal), fim]).finally(() => { clearTimeout(t); if (lendo === p) lendo = null; });
+  return p;
 }
-const falhou = () => { if (!pronto) COLS.forEach(c => quem[c].forEach(([, mal]) => mal && mal())); };
-const reler = () => le().catch(falhou);
-function ouve() {
-  sb.channel('central').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, x => {
-    if (x.eventType === 'DELETE') { const c = x.old.colecao; if (tem[c] && tem[c].delete(x.old.id)) avisa(c); return; }
+async function busca(signal) {
+  const ini = performance.now(), tudo = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('docs').select('colecao,id,dados,versao,mudou').order('colecao').order('id').range(de, de + 999).abortSignal(signal);
+    if (signal.aborted) throw Error('cortada');
+    if (error) throw error;
+    tudo.push(...data); if (data.length < 1000) break;
+  }
+  if (!tudo.length && pronto) throw Error('leitura vazia'); // nunca apaga a tela por engano
+  const mexeu = new Set(), vivos = new Set(tudo.map(l => l.colecao + '/' + l.id)), fresco = k => tocado.get(k) >= ini;
+  for (const c of COLS) for (const id of tem[c].keys()) if (!vivos.has(c + '/' + id) && !fresco(c + '/' + id)) { tem[c].delete(id); mexeu.add(c); }
+  for (const l of tudo) { const c = !fresco(l.colecao + '/' + l.id) && poe(l); c && mexeu.add(c); }
+  for (const [k, q] of tocado) if (q < ini) tocado.delete(k);
+  const era = pronto; pronto = true; (era ? [...mexeu] : COLS).forEach(avisa); return tudo.length;
+}
+const falhou = () => { if (!pronto) COLS.forEach(c => quem[c].forEach(([, n]) => n && n())); };
+// se a leitura falhar, tenta de novo logo: 1, 2, 4, 8 e depois a cada 15 s
+let outra = 0, vezes = 0;
+const reler = () => { clearTimeout(outra); return le().then(() => { mal = false; vezes = 0; sinal(); }, () => {
+  mal = true; falhou(); sinal(); clearTimeout(outra); if (!document.hidden) outra = setTimeout(reler, [1, 2, 4, 8][vezes++] * 1000 || 15000);
+}); };
+
+// ao vivo: o banco avisa cada mudança. A ligação é refeita do zero sempre que há dúvida se ainda está viva
+let rt = null, refaz = 0, quedas = 0;
+async function ouve() {
+  clearTimeout(refaz); const velho = rt, meu = rt = new supabase.RealtimeClient(C.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: C.chave }, accessToken: async () => { const { data } = await sb.auth.getSession(); return data.session ? data.session.access_token : C.chave; } });
+  ligado = false; sinal(); if (velho) velho.disconnect().catch(() => {});
+  const caiu = () => { if (rt !== meu) return; ligado = false; sinal(); clearTimeout(refaz); refaz = setTimeout(() => { if (rt === meu && !document.hidden) ouve(); }, [2, 5, 10][quedas++] * 1000 || 30000); };
+  // 25 s sem o banco confirmar: refaz
+  clearTimeout(refaz); refaz = setTimeout(caiu, 25000);
+  const certo = () => { if (rt !== meu) return; clearTimeout(refaz); ligado = true; quedas = 0; sinal(); denovo(); };
+  await meu.setAuth().catch(() => {}); if (rt !== meu) return;
+  meu.channel('central').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, x => {
+    if (rt !== meu) return;
+    const l = x.eventType === 'DELETE' ? x.old : x.new;
     // linha grande pode chegar sem o conteúdo: aí lê de novo
-    if (!x.new || !x.new.dados) return reler();
-    const c = poe({ ...x.new, mudou: x.new.mudou }); c && avisa(c);
-  }).subscribe(s => { ligado = s === 'SUBSCRIBED'; if (ligado) reler(); });
-  document.addEventListener('visibilitychange', () => document.hidden || reler());
-  addEventListener('online', reler);
-  let n = 0; setInterval(() => { if (!document.hidden && (!ligado || ++n % 5 === 0)) reler(); }, 60000);
+    if (!l || !l.id || x.eventType !== 'DELETE' && !l.dados) return denovo();
+    tocado.set(l.colecao + '/' + l.id, performance.now());
+    if (x.eventType === 'DELETE') { if (tem[l.colecao] && tem[l.colecao].delete(l.id)) logo(l.colecao); return; }
+    const c = poe(l); c && logo(c);
+  }).on('system', {}, x => {
+    // só daqui em diante o banco avisa mesmo; o que mudou antes, a leitura traz
+    if (rt !== meu || x.extension !== 'postgres_changes') return;
+    x.status === 'ok' ? certo() : caiu();
+  }).subscribe(s => { if (s !== 'SUBSCRIBED') return caiu(); clearTimeout(refaz); refaz = setTimeout(certo, 8000); }); // sem recusa em 8 s, vale
+}
+const denovo = () => { corta(); lendo = null; return reler(); };
+// de volta à tela: larga o que ficou preso e lê na hora; parado mais de 15 s, a ligação é refeita
+let saiu = 0, volta = 0;
+function voltou(e) {
+  if (document.hidden) { if (e.type === 'visibilitychange') saiu = Date.now(); return; }
+  if (Date.now() - volta < 300) return; volta = Date.now();
+  vezes = 0; denovo(); if (!ligado || e.type === 'online' || e.persisted || saiu && Date.now() - saiu > 15000) { quedas = 0; ouve(); } saiu = 0;
+}
+function vigia() {
+  ouve();
+  document.addEventListener('visibilitychange', voltou); document.addEventListener('resume', voltou); addEventListener('online', voltou);
+  addEventListener('pageshow', e => e.persisted && voltou(e)); addEventListener('offline', () => { mal = true; sinal(); });
+  // conferência de reserva: a cada minuto pergunta só a hora da última mudança; se algo escapou, lê tudo e refaz a ligação
+  let n = 0, antes = Date.now(); setInterval(async () => {
+    const parou = Date.now() - antes > 60000; antes = Date.now(); if (document.hidden) return;
+    if (parou) return voltou({ type: 'online' }); // o aparelho dormiu com a página aberta
+    if (!ligado) return reler(); if (++n % 2) return; if (n % 10 === 0) return reler();
+    const { data } = await sb.from('docs').select('mudou').order('mudou', { ascending: false }).limit(1); if (!data || !data.length) return;
+    await new Promise(f => setTimeout(f, 3000)); if (Date.parse(data[0].mudou) > ultima(true)[0]) { reler(); ouve(); }
+  }, 30000);
+}
+// sinal no alto: se está ao vivo, e o que mudou por último
+const ultima = tudo => { let q = 0, id = ''; for (const c of COLS) if (tudo || c !== 'config') for (const [k, x] of tem[c]) { const d = Date.parse(x.mudou) || 0; if (d > q) { q = d; id = c === 'projetos' ? k : c === 'historico' ? x.dados.projeto : ''; } } return [q, id]; };
+let calma = 0;
+function sinal(ja) {
+  const e = $('vivo'); if (!e || !pronto) return;
+  // queda curta não pisca: só avisa depois de 3 s
+  const bom = ligado && !mal; if (!bom && ja !== true && e.classList.contains('on')) { calma = calma || setTimeout(sinal, 3000, true); return; }
+  clearTimeout(calma); calma = 0;
+  const [q, id] = ultima(), d = new Date(q), p = tem.projetos.get(id), h = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), hoje = d.toDateString() === new Date().toDateString();
+  e.classList.toggle('on', bom);
+  e.textContent = (bom ? 'Ao vivo' : mal ? 'Sem conexão' : 'Conectando') + (q ? '. Última mudança ' + (hoje ? 'às ' : d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'numeric' }) + ' às ') + h + (p ? ', ' + p.dados.nome : '') : '');
 }
 async function grava(op) {
   const { error } = await sb.rpc('grava', { ops: [op] });
@@ -129,7 +191,7 @@ async function abre() {
   if (error) { mostra(); return diz('Não consegui falar com o banco. Confira a internet e tente de novo.'); }
   if (!data.length) { mostra(); return diz('Esta conta ainda não tem acesso à Central.'); }
   aberta = true; $('entra').hidden = true; $('central').hidden = false;
-  const s = document.createElement('script'); s.src = 'app.js?' + (C.v || ''); s.onload = async () => { le().catch(falhou); await sb.realtime.setAuth().catch(() => {}); ouve(); }; document.body.append(s);
+  const s = document.createElement('script'); s.src = 'app.js?' + (C.v || ''); s.onload = async () => { reler(); vigia(); }; document.body.append(s);
 }
 const mostra = () => { so('forma'); $('bt').disabled = false; };
 $('forma').onsubmit = async e => {
@@ -139,6 +201,6 @@ $('forma').onsubmit = async e => {
   $('senha').value = ''; passo().catch(semRede);
 };
 $('sair').onclick = async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); location.reload(); };
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && aberta) location.reload(); });
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && aberta) location.reload(); if (ev === 'TOKEN_REFRESHED' && rt) rt.setAuth().catch(() => {}); });
 sb.auth.getSession().then(({ data }) => { if (data.session) { diz('Abrindo.'); return passo().catch(semRede); } mostra(); diz('Entre para abrir a sua Central.'); }).catch(() => { mostra(); diz('Entre para abrir a sua Central.'); });
 })();

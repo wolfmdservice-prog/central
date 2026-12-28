@@ -141,6 +141,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:2px}legend{padding:0;margi
 #aviso:has(#irchat){flex-wrap:wrap;gap:4px 16px}#aviso:has(#irchat) span{flex:1 0 100%}
 #aviso .bt{background:none;border:1px solid currentColor;color:inherit;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center}
 #aviso span{min-width:0;overflow-wrap:anywhere}#aviso button{flex:none;background:none;border:0;color:inherit;text-decoration:underline;min-height:44px}
+#vivo{min-height:1.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#vivo::before{content:'';display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#6b7a73;vertical-align:1px}#vivo.on::before{background:#00e676}#vivo:empty::before{visibility:hidden}
 footer{border-top:1px solid var(--line);background:var(--bg);padding-block:16px 40px}
 
 [hidden]{display:none!important}
