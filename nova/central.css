@@ -146,6 +146,7 @@ footer{border-top:1px solid var(--line);background:var(--bg);padding-block:16px 
 
 [hidden]{display:none!important}
 #central{min-height:100lvh}
+#faixa{position:relative;z-index:2;margin:0;padding:10px 16px;text-align:center;background:#ffc400;color:#1a1300;font-size:16px}
 #entra{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center}#entra>div{width:100%;max-width:340px}
 #entra img{width:120px;height:120px;border-radius:28px}#entra h1{margin:20px 0 10px}#entra p{margin:0 0 18px}
 #entra label{display:block;text-align:left;font-size:15px;margin-bottom:4px}

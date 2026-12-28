@@ -11,7 +11,9 @@ const sb = supabase.createClient(C.url, C.chave, { auth: { persistSession: true,
 const tem = Object.fromEntries(COLS.map(c => [c, new Map()])), quem = Object.fromEntries(COLS.map(c => [c, []]));
 let pronto = false, ligado = false, lendo = null;
 const foto = c => ({ docs: [...tem[c]].map(([id, x]) => ({ id, data: () => structuredClone(x.dados) })), metadata: { fromCache: false } });
-const avisa = c => pronto && quem[c].forEach(([ok]) => ok(foto(c)));
+// aviso no alto da página, escrito no banco em config/geral.aviso; vazio, some
+const faixa = () => { const g = tem.config.get('geral'), t = g && g.dados.aviso || ''; $('faixa').textContent = t; $('faixa').hidden = !t; };
+const avisa = c => { if (!pronto) return; c === 'config' && faixa(); quem[c].forEach(([ok]) => ok(foto(c))); };
 function poe(l) {
   const m = tem[l.colecao], a = m && m.get(l.id);
   if (!m || a && a.versao > l.versao) return;
