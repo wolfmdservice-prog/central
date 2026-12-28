@@ -108,49 +108,19 @@ function inicio(){
   const ps=lista('projetos'),G=[['anda','trabalhando sozinho','trabalhando sozinhos'],['precisa','trabalhando, com pergunta','trabalhando, com pergunta'],['travado','parado, espera você','parados, esperam você'],['inativo','inativo','inativos'],['arquivado','arquivado','arquivados']];
   $('ini').replaceChildren(...G.map(([k,um,mt])=>{
     const v=ps.filter(p=>ritmo(p)===k).sort((a,b)=>(a.prazo||'9').localeCompare(b.prazo||'9')||(b.mudou_em||'').localeCompare(a.mudou_em||'')||a.nome.localeCompare(b.nome)),dobra=k==='inativo'||k==='arquivado',ab=!dobra||aba[k],tit=v.length+' '+(v.length===1?um:mt);
-    return h('section',{c:'grupo '+k},h('h2',{},dobra?h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(!!ab),on:()=>{aba[k]=!aba[k];if(!aba[k]&&P(peca)&&ritmo(P(peca))===k)peca='';guardaAba();inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit):[h('span',{},tit),h('button',{c:'at'+(corre(k)?' vai':''),'aria-label':'Atualizar os '+COR[k],on:e=>atualiza(k,e.currentTarget)},icone(),h('span',{},'Atualizar'))]),!dobra&&linhaPed(k),
+    return h('section',{c:'grupo '+k},h('h2',{},dobra?h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(!!ab),on:()=>{aba[k]=!aba[k];if(!aba[k]&&P(peca)&&ritmo(P(peca))===k)peca='';guardaAba();inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit):h('span',{},tit)),
       !ab?'':v.length?h('div',{c:'pecas'},v.flatMap(p=>{const n=pend(p).filter(q=>{const r=dada(p,q);return !r||REC[est(r)][0]==='vm'}).length,fc=soltas(p).filter(r=>est(r)==='colar').length;
         return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+'. '+RIT[k]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(k,72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),p.agendado&&h('span',{c:'ag'},p.agendado),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,k)].filter(Boolean)})):
       h('p',{c:'vazio'},k==='anda'?'Nenhum projeto está trabalhando sozinho agora.':k==='precisa'?'Nenhum projeto que trabalha perguntou algo.':k==='travado'?'Nada está parado à sua espera.':k==='inativo'?'Nenhum projeto inativo.':'Nada arquivado. Toque num projeto inativo para arquivar.'))}));
   rede.pede();
 }
-// atualizar: dispara a conferência na hora, pela própria rotina da Central. Onde isso não existe, tenta o comentário e o chat; por último, a fila
-const icone=()=>{const N='http://www.w3.org/2000/svg',v=document.createElementNS(N,'svg'),a=(n,o)=>{const e=document.createElementNS(N,n);for(const k in o)e.setAttribute(k,o[k]);v.append(e)};v.setAttribute('viewBox','0 0 100 100');v.setAttribute('aria-hidden','true');v.setAttribute('fill','none');v.setAttribute('stroke','currentColor');v.setAttribute('stroke-width','7');v.setAttribute('stroke-linecap','round');v.setAttribute('stroke-linejoin','round');
-  a('path',{d:arco(-22,262,36)});a('path',{d:'M34 2L47 14L36 28'});a('circle',{cx:79,cy:28,r:6});return v};
 let fio=null,fioPode='off';
-const hora=x=>{const d=new Date(x);return isNaN(d)?'':d.getHours()+'h'+String(d.getMinutes()).padStart(2,'0')};
-const ultimo=k=>lista('pedidos').filter(p=>p.escopo===k).sort((a,b)=>(b.criado_em||'').localeCompare(a.criado_em||''))[0];
-const vale=(p,m)=>p&&Date.now()-new Date(p.terminado_em||p.criado_em)<m*6e4;
-const corre=k=>{const p=ultimo(k);return p&&['enviado','fazendo'].includes(p.estado)&&vale(p,20)};
-const proxima=()=>{const d=new Date();let H=d.getHours()+(d.getMinutes()>=7?1:0);return H<8||H>22?'8h07':H+'h07'};
-const nomeEsc=k=>k==='tudo'?'todos os projetos':'os '+COR[k];
-function textoPed(p){
-  if(!p)return'';if(p.estado==='feito'||p.estado==='nao_deu')return vale(p,60)?(p.estado==='feito'?'Atualizado às ':'Não deu às ')+hora(p.terminado_em)+'. '+(p.resposta||''):'';
-  if(p.estado==='fila')return vale(p,900)?'FALTA ENVIAR no chat, desde '+hora(p.criado_em)+'. Se você não enviar, entra na conferência das '+proxima()+'.':'';
-  return vale(p,20)?(p.estado==='fazendo'?'O Claude está conferindo agora.':'Pedido às '+hora(p.criado_em)+'. A conferência está começando.'):vale(p,900)?'Sem resposta ao pedido das '+hora(p.criado_em)+'. Toque para pedir de novo.':'';
-}
-const pedidoChat=k=>'Atualize a Central agora: '+nomeEsc(k)+'.';
-const linhaPed=k=>{const p=ultimo(k),x=textoPed(p);return x&&h('p',{c:'sm ped',role:'status'},x,p.estado==='fila'&&h('button',{c:'bt b',on:()=>passa(pedidoChat(k))},'Copiar e abrir o chat'))};
-function geralPed(){const l=linhaPed('tudo'),e=$('pgeral');e.hidden=!l;e.replaceChildren(...(l?l.childNodes:[]));$('tudo').classList.toggle('vai',!!corre('tudo'))}
 const direto=()=>fio&&fioPode==='available';
 function entrega(b,x){
   const velho=S.pedidos?.fio?.thread,novo=()=>fio.anchorFor(b).then(anchor=>fio.sendToClaude({anchor,text:x}));
   return(velho?fio.sendToClaude({threadId:velho,text:x}).catch(e=>['not_found','reply_limit','invalid'].includes(e?.code)?novo():Promise.reject(e)):novo()).then(r=>{if(r?.threadId&&r.threadId!==velho)grava('fio',{thread:r.threadId},null,'pedidos')});
 }
-function atualiza(k,b){
-  if(!db)return avisa('Os dados não estão disponíveis agora.');
-  const a=corre(k)?ultimo(k):corre('tudo')?ultimo('tudo'):null;if(a)return avisa('Já pedi às '+hora(a.criado_em)+'. O Claude está conferindo.');
-  const id='u-'+Date.now().toString(36),d={escopo:k,criado_em:new Date().toISOString(),estado:'enviado',resposta:'',terminado_em:''},tx=pedidoChat(k)+' Pedido '+id+', feito no botão Atualizar.';
-  let via=null;
-  if(direto())via=entrega(b,tx);
-  else if(sala&&pega())via=sala.sendToClaudeSession({label:'Atualizar '+nomeEsc(k),tipo:'atualizar_central',escopo:k,pedido:id},{deliver:'userActivation' in MessageEvent.prototype?'send':'stage'});
-  const vias='comentario '+(fio?fioPode:'nao')+', chat '+(sala?modo:'nao');
-  if(!via){passa(pedidoChat(k));return grava(id,{...d,estado:'fila',erro:'copiado: '+vias},null,'pedidos')}
-  const fila=e=>grava(id,{...d,estado:'fila',erro:String(e?.code||e?.name||'erro').slice(0,40)+': '+String(e?.message||'').slice(0,160)+' '+vias},()=>passa(pedidoChat(k)),'pedidos');
-  grava(id,d,null,'pedidos');avisa('Chamando o Claude…');via.then(()=>avisa('Pedido entregue ao Claude.')).catch(fila);
-}
 if(window.claude?.use)window.claude.use('comments').then(async c=>{fio=c;const v=async()=>{fioPode=await c?.canSendToClaude?.().catch(()=>'off')||'off'};await v();document.addEventListener('visibilitychange',()=>document.hidden||v());addEventListener('focus',v)}).catch(()=>{});
-setInterval(()=>{if(!document.hidden&&lista('pedidos').some(p=>vale(p,70))){geralPed();inicio()}},60000);
 let aba={};try{aba=JSON.parse(localStorage.getItem('central-abas'))||{}}catch{}
 const guardaAba=()=>{try{localStorage.setItem('central-abas',JSON.stringify(aba))}catch{}};
 // arquivar: só ele decide; o projeto sai dos inativos e vai para a última aba
@@ -409,7 +379,6 @@ const rede=(()=>{
   new ResizeObserver(pede).observe(F);document.fonts?.ready.then(pede);document.addEventListener('visibilitychange',roda);let la=innerHeight;addEventListener('resize',()=>{if(Math.abs(innerHeight-la)>120){la=innerHeight;pede()}});roda();
   F.ver=()=>({L,S1,folhas});F.pede=pede;return{pede};
 })();
-$('tudo').prepend(icone());$('tudo').onclick=e=>atualiza('tudo',e.currentTarget);
 $('fp').onchange=()=>{nHist=40;hist()};$('mais').onclick=()=>{nHist+=40;hist()};
 $('msm').replaceWith(semMic());$('mvoz').onclick=()=>fala('mt','mparc','mvoz');$('fecha').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};$('dlg').onclose=()=>aberto='';
 function rota(){const v=['mapa','historico','objetivos','mensagens'].includes(location.hash.slice(1))?location.hash.slice(1):'inicio';for(const k of['inicio','mapa','historico','objetivos','mensagens'])$('v-'+k).hidden=k!==v;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(v==='mapa')risca();rede.pede()}
@@ -417,7 +386,7 @@ addEventListener('hashchange',()=>{rota();if(!subindo)scrollTo(0,0)});rota();
 const roR=new ResizeObserver(()=>risca());roR.observe($('faixas'));document.fonts?.ready.then(risca);
 let geral='';const tempo=setTimeout(()=>{geral='Os dados ainda não chegaram. Se esta página não abrir em instantes, confira a internet.';conf()},10000);
 function conf(){const c=S.config?.geral?.conferido_em,d=c&&new Date(c);$('conf').textContent=geral||(d&&!isNaN(d)?'Conferido em '+d.toLocaleDateString('pt-BR',{day:'numeric',month:'long'})+', às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. Toque num projeto para ver o que falta.':'Abrindo os dados…');$('fora').textContent=S.config?.geral?.fora||'';const q=S.config?.geral?.horarios;$('mquando').textContent=q?'O Claude lê a fila '+q+'.':''}
-const pinta={projetos(){selects();inicio();mapa();hist();objs();recs();if(aberto)detalhe()},ligacoes(){inicio();mapa();if(aberto)detalhe()},historico(){hist();if(aberto)detalhe()},objetivos:objs,recados(){recs();inicio()},pedidos(){geralPed();inicio()},config(){conf();mapa()}};
+const pinta={projetos(){selects();inicio();mapa();hist();objs();recs();if(aberto)detalhe()},ligacoes(){inicio();mapa();if(aberto)detalhe()},historico(){hist();if(aberto)detalhe()},objetivos:objs,recados(){recs();inicio()},pedidos(){},config(){conf();mapa()}};
 const usa=window.claude?.use?window.claude.use('db'):Promise.resolve(null);
 usa.then(d=>{db=d;if(!d){clearTimeout(tempo);geral='Entre na sua conta do Claude para ver os dados.';return conf()}
   for(const c in S)d.collection(c).limit(1000).onSnapshot(q=>{const o={};q.docs.forEach(x=>o[x.id]=x.data());S[c]=o;if(!q.metadata?.fromCache){clearTimeout(tempo);geral=''}conf();pinta[c]()},()=>{clearTimeout(tempo);geral='Não consegui ler os dados agora. Abra a página de novo daqui a pouco.';conf()});
