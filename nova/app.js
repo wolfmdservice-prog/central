@@ -1,0 +1,427 @@
+
+{
+const $=i=>document.getElementById(i);
+const S={projetos:null,ligacoes:null,historico:null,objetivos:null,recados:null,config:null,pedidos:null};
+const SIT={ativo:'Ativo',planejado:'Planejado',parado:'Pausado',concluido:'Concluído'};
+const TIPO={marco:'Marco',decisao:'Decisão sua',bloqueio:'Parou',novo:'Novo',sua_vez:'Sua vez',encerrado:'Encerrado'};
+const RIT={anda:'Trabalhando sozinho',precisa:'Trabalhando, mas perguntou algo a você',travado:'Parado até você responder',inativo:'Inativo',arquivado:'Arquivado'};
+// onde está cada resposta: cor, selo e o que acontece agora
+const REC={fila:['am','Falta enviar no chat','Ainda não chegou ao projeto. Se você já enviou no chat, este aviso muda quando ela chegar.'],
+  chat:['am','Com o Claude','Foi para o Claude e ainda não chegou ao projeto. Este aviso muda quando ela chegar.'],
+  lido:['am','Lida pelo Claude',''],espera_sim:['am','Espera o seu sim no chat','Ainda não chegou ao projeto.'],
+  colar:['vm','Falta colar','Ainda não chegou ao projeto. Abra a conversa e cole lá.'],
+  repassado:['vd','Chegou ao projeto',''],colada:['vd','Chegou ao projeto','Você colou na conversa.'],feito:['vd','Feita',''],nao_deu:['vm','Não chegou ao projeto','']};
+// no projeto em que o Claude não escreve, a resposta parada precisa ser colada
+const est=r=>{const e=REC[r.estado]?r.estado:'fila';return r.pedido!=='registrar'&&P(r.projeto)?.colar&&['fila','chat','lido','espera_sim','nao_deu'].includes(e)?'colar':e};
+let filtro='',nHist=40,db=null,aberto='',editando='';
+// h(): tudo entra como texto, nunca como HTML
+const h=(t,a,...k)=>{const e=document.createElement(t);for(const x in a||{}){if(a[x]==null||a[x]===false)continue;if(x==='on')e.onclick=a.on;else if(x==='c')e.className=a.c;else e.setAttribute(x,a[x])}e.append(...k.flat(4).filter(x=>x!=null&&x!==false));return e};
+// links de conversa: endereço normal. No navegador do celular eles abrem o aplicativo na pergunta (testado no celular em 28/12, 13h15). Links intent: são ignorados pelo quadro do Claude
+const NOAPP=/; wv\).*Claude\//.test(navigator.userAgent);
+const link=(u,t)=>/^https:\/\//.test(u||'')?h('a',{href:u,target:'_blank',rel:'noopener'},t):document.createTextNode(t);
+const dt=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
+const curta=s=>{const d=dt(s);return d?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+(d.getFullYear()!==new Date().getFullYear()?'/'+d.getFullYear():''):''};
+const longa=s=>{const d=dt(s);return d?d.toLocaleDateString('pt-BR',{day:'numeric',month:'long',...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})}):'Sem data'};
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const falta=s=>{const d=dt(s);if(!d)return'';const n=Math.round((d-dt(hoje()))/864e5);return n<0?'passou':n===0?'hoje':n===1?'amanhã':'em '+n+' dias'};
+const P=id=>S.projetos&&S.projetos[id],nome=id=>P(id)?.nome||id;
+const lista=c=>Object.entries(S[c]||{}).map(([id,d])=>({id,...d}));
+// estado da seta: sai de trabalhando, espera_voce, situacao e arquivado
+const ritmo=p=>p.arquivado?'arquivado':p.situacao==='concluido'?'inativo':p.espera_voce?(p.trabalhando?'precisa':'travado'):p.trabalhando?'anda':'inativo';
+const pt=(a,r)=>[50+r*Math.cos(a*Math.PI/180),50+r*Math.sin(a*Math.PI/180)],f1=v=>v.map(x=>x.toFixed(1)).join(' ');
+const arco=(a,b,r)=>`M${f1(pt(a,r))}A${r} ${r} 0 ${b-a>180?1:0} 1 ${f1(pt(b,r))}`;
+const seta=(r,z,n)=>{const N='http://www.w3.org/2000/svg',d=h('span',{c:'anel '+r,style:`width:${z}px;height:${z}px`,'aria-hidden':'true'});
+  const sv=c=>{const s=document.createElementNS(N,'svg');s.setAttribute('viewBox','0 0 100 100');if(c)s.setAttribute('class',c);d.append(s);return s};
+  const e=(s,t,a,x)=>{const k=document.createElementNS(N,t);for(const q in a)k.setAttribute(q,a[q]);if(x!=null)k.textContent=x;s.append(k)};
+  const b=sv(''),ln=(s,p,c,w,o)=>e(s,'path',{d:p,fill:'none',stroke:c,'stroke-width':w,opacity:o??1,'stroke-linecap':'round'}),via=(s,p,c)=>e(s,'circle',{cx:p[0],cy:p[1],r:4.4,fill:'#050807',stroke:c||'var(--c)','stroke-width':2.6}),roda=r!=='inativo'&&r!=='arquivado',C='var(--c)';
+  if(n)e(b,'text',{x:50,y:58.5},n);
+  if(!roda){e(b,'circle',{cx:50,cy:50,r:36,fill:'none',stroke:C,'stroke-width':2.6});return d}
+  const g=sv('g'),A=-38,B=262,R=36,[x,y]=pt(B,R),q=(B+97)*Math.PI/180,m=(k,l)=>[x+k*Math.cos(q)-l*Math.sin(q),y+k*Math.sin(q)+l*Math.cos(q)];
+  ln(g,arco(A+8,B,R),C,2.9);via(g,pt(A,R));
+  e(g,'path',{d:`M${f1(m(-10,12))}L${f1(m(3,0))}L${f1(m(-10,-12))}`,fill:'none',stroke:C,'stroke-width':2.9,'stroke-linecap':'round','stroke-linejoin':'round'});
+  return d};
+const casa=p=>!filtro||(RIT[filtro]?ritmo(p):p.situacao)===filtro;
+
+function chips(){
+  const ps=lista('projetos'),n=k=>ps.filter(p=>(RIT[k]?ritmo(p):p.situacao)===k).length;
+  $('chips').replaceChildren(...[['anda','Trabalhando'],['precisa','Trabalhando, com pergunta'],['travado','Parados'],['inativo','Inativos'],['arquivado','Arquivados']].map(([k,t])=>
+    h('button',{c:'chip','aria-pressed':String(filtro===k),on:()=>{filtro=filtro===k?'':k;mapa()}},RIT[k]?seta(k,26):h('span',{c:'k '+k}),t+' '+n(k))));
+}
+function mapa(){
+  if(!S.projetos)return;chips();
+  const ps=lista('projetos'),lg=lista('ligacoes').filter(l=>P(l.de)&&P(l.para));
+  const fx=[...(S.config?.geral?.faixas||[])];
+  for(const p of ps)if(!fx.some(f=>f.id===p.faixa))fx.push({id:p.faixa,nome:p.faixa||'Outros'});
+  $('faixas').replaceChildren(...fx.map(f=>{
+    const dentro=ps.filter(p=>p.faixa===f.id).sort((a,b)=>(a.ordem||0)-(b.ordem||0));if(!dentro.length)return'';
+    const tem=new Set(dentro.map(p=>p.id)),pai={};
+    for(const l of lg)if(l.arvore&&tem.has(l.de)&&tem.has(l.para)&&!pai[l.para]&&l.de!==l.para)pai[l.para]=l;
+    const seq=[],visto=new Set(),anda=(p,n)=>{if(visto.has(p.id))return;visto.add(p.id);seq.push([p,n]);dentro.filter(q=>pai[q.id]?.de===p.id).forEach(q=>anda(q,n+1))};
+    dentro.filter(p=>!pai[p.id]).forEach(p=>anda(p,0));dentro.forEach(p=>anda(p,0));
+    const lado=lg.filter(l=>tem.has(l.de)&&tem.has(l.para)&&pai[l.para]!==l);
+    const nos=h('div',{c:'nos'+(lado.length?'':' sem')},seq.map(([p,n])=>{
+      const via=pai[p.id],rec=lg.filter(l=>l.para===p.id&&l!==via);
+      return h('div',{c:'no'+(casa(p)?'':' fraco'),style:'margin-left:'+n*26+'px','data-id':p.id},
+        via&&h('div',{c:'via'},via.rotulo),
+        h('button',{c:'card '+(SIT[p.situacao]?p.situacao:'planejado')+(p.tipo==='ferramenta'?' ferramenta':''),on:()=>abre(p.id)},
+          h('div',{},h('span',{c:'n'},p.nome),h('span',{c:'r'},p.resumo||''),
+          h('span',{c:'e'},['travado','precisa'].includes(ritmo(p))&&h('span',{c:'vez '+ritmo(p)},ritmo(p)==='travado'?'Parado, espera você':'Perguntou algo'),h('span',{},(ritmo(p)==='anda'||ritmo(p)==='arquivado'||ritmo(p)==='inativo'&&p.situacao==='ativo'?RIT[ritmo(p)]:SIT[p.situacao]||'')+(p.mudou_em?', mudou em '+curta(p.mudou_em):'')))),seta(ritmo(p),42)),
+        rec.map(l=>h('div',{c:'recebe'},'← '+nome(l.de)+': '+l.rotulo)));
+    }));
+    nos._l=[...Object.values(pai).map(l=>[l,1]),...lado.map(l=>[l,0])];
+    return h('section',{c:'faixa'},h('h2',{},f.nome),nos);
+  }));
+  risca();
+}
+// setas: pai → filho pela esquerda; ligações extras pela calha da direita
+function risca(){
+  document.querySelectorAll('.nos').forEach(b=>{
+    b.querySelector(':scope>svg')?.remove();const r=b.getBoundingClientRect();if(!r.width)return;
+    const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg');s.setAttribute('aria-hidden','true');
+    const cx=id=>{const e=b.querySelector('[data-id="'+CSS.escape(id)+'"] .card');if(!e)return null;const q=e.getBoundingClientRect();return{x:q.left-r.left,y:q.top-r.top,w:q.width,h:q.height,f:e.parentNode.classList.contains('fraco')}};
+    let t=0;const saida={};
+    for(const [l,arv] of b._l||[]){
+      const a=cx(l.de),z=cx(l.para);if(!a||!z)continue;let d,p;
+      if(arv){const x=a.x+12,y=z.y+Math.min(24,z.h/2);d=`M${x} ${a.y+a.h}V${y}H${z.x-7}`;p=`${z.x-1},${y} ${z.x-9},${y-5} ${z.x-9},${y+5}`}
+      else{const g=a.x+a.w>z.x+z.w?a.x+a.w:z.x+z.w,x=g+13+(t++%3)*9,k=saida[l.para]=(saida[l.para]||0)+1,y1=a.y+a.h/2,y2=z.y+Math.min(z.h-8,10+k*13),e=z.x+z.w;d=`M${a.x+a.w} ${y1}H${x}V${y2}H${e+7}`;p=`${e+1},${y2} ${e+9},${y2-5} ${e+9},${y2+5}`}
+      const q=document.createElementNS(N,'path');q.setAttribute('d',d);q.setAttribute('fill','none');q.setAttribute('stroke','currentColor');q.setAttribute('stroke-width','1.5');if(l.tipo==='pode')q.setAttribute('stroke-dasharray','4 4');
+      const m=document.createElementNS(N,'polygon');m.setAttribute('points',p);m.setAttribute('fill','currentColor');
+      if(a.f||z.f){q.style.opacity=m.style.opacity=.22}s.append(q,m);
+    }
+    b.append(s);
+  });
+}
+// início: tudo por estado; tocar abre no lugar o que falta e as respostas
+let peca='',rasc={},adia=false,sala=null,modo='off',dit=null,ouve='idle',dica='';
+const pend=p=>p.pendencias?.length?p.pendencias:p.espera_voce?[{id:'geral',pergunta:p.espera_texto||'Dizer como seguir'}]:[];
+const dada=(p,q)=>lista('recados').filter(r=>r.projeto===p.id&&r.pid===q.id&&!(q.desde&&r.criado_em<q.desde)).sort((a,b)=>(b.criado_em||'').localeCompare(a.criado_em||''))[0];
+const selo=r=>{const [c,n]=REC[est(r)];return h('span',{c:'selo '+c},n)};
+const livres=p=>lista('recados').filter(r=>r.projeto===p.id&&r.pedido==='repassar'&&!pend(p).some(q=>q.id===r.pid)&&REC[est(r)][0]!=='vd').sort((a,b)=>(a.criado_em||'').localeCompare(b.criado_em||''));
+// tudo que ele respondeu e ainda não chegou, pronto para colar de uma vez
+const soltas=p=>pend(p).map(q=>dada(p,q)).filter(r=>r&&REC[est(r)][0]!=='vd').concat(livres(p));
+const cola=r=>(/\?\s*$/.test(r.pergunta||'')?r.pergunta+'\n':'')+r.texto;
+function copia(x){let ok=false;const a=h('textarea',{style:'position:fixed;top:0;left:0;opacity:0','aria-hidden':'true'});a.value=x;document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch{}a.remove();
+  return ok?Promise.resolve(true):navigator.clipboard?navigator.clipboard.writeText(x).then(()=>true,()=>false):Promise.resolve(false)}
+const pega=()=>modo==='available'||modo==='available_if_summoned'||modo==='available_if_opened';
+function inicio(){
+  if(!S.projetos)return;if(document.activeElement?.id==='ft'||ouve!=='idle'){adia=true;return}adia=false;
+  const ps=lista('projetos'),G=[['anda','trabalhando sozinho','trabalhando sozinhos'],['precisa','trabalhando, com pergunta','trabalhando, com pergunta'],['travado','parado, espera você','parados, esperam você'],['inativo','inativo','inativos'],['arquivado','arquivado','arquivados']];
+  $('ini').replaceChildren(...G.map(([k,um,mt])=>{
+    const v=ps.filter(p=>ritmo(p)===k).sort((a,b)=>(a.prazo||'9').localeCompare(b.prazo||'9')||(b.mudou_em||'').localeCompare(a.mudou_em||'')||a.nome.localeCompare(b.nome)),dobra=k==='inativo'||k==='arquivado',ab=!dobra||aba[k],tit=v.length+' '+(v.length===1?um:mt);
+    return h('section',{c:'grupo '+k},h('h2',{},dobra?h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(!!ab),on:()=>{aba[k]=!aba[k];if(!aba[k]&&P(peca)&&ritmo(P(peca))===k)peca='';guardaAba();inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit):[h('span',{},tit),h('button',{c:'at'+(corre(k)?' vai':''),'aria-label':'Atualizar os '+COR[k],on:e=>atualiza(k,e.currentTarget)},icone(),h('span',{},'Atualizar'))]),!dobra&&linhaPed(k),
+      !ab?'':v.length?h('div',{c:'pecas'},v.flatMap(p=>{const n=pend(p).filter(q=>{const r=dada(p,q);return !r||REC[est(r)][0]==='vm'}).length,fc=soltas(p).filter(r=>est(r)==='colar').length;
+        return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+'. '+RIT[k]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(k,72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),p.agendado&&h('span',{c:'ag'},p.agendado),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,k)].filter(Boolean)})):
+      h('p',{c:'vazio'},k==='anda'?'Nenhum projeto está trabalhando sozinho agora.':k==='precisa'?'Nenhum projeto que trabalha perguntou algo.':k==='travado'?'Nada está parado à sua espera.':k==='inativo'?'Nenhum projeto inativo.':'Nada arquivado. Toque num projeto inativo para arquivar.'))}));
+  rede.pede();
+}
+// atualizar: dispara a conferência na hora, pela própria rotina da Central. Onde isso não existe, tenta o comentário e o chat; por último, a fila
+const icone=()=>{const N='http://www.w3.org/2000/svg',v=document.createElementNS(N,'svg'),a=(n,o)=>{const e=document.createElementNS(N,n);for(const k in o)e.setAttribute(k,o[k]);v.append(e)};v.setAttribute('viewBox','0 0 100 100');v.setAttribute('aria-hidden','true');v.setAttribute('fill','none');v.setAttribute('stroke','currentColor');v.setAttribute('stroke-width','7');v.setAttribute('stroke-linecap','round');v.setAttribute('stroke-linejoin','round');
+  a('path',{d:arco(-22,262,36)});a('path',{d:'M34 2L47 14L36 28'});a('circle',{cx:79,cy:28,r:6});return v};
+let fio=null,fioPode='off';
+const hora=x=>{const d=new Date(x);return isNaN(d)?'':d.getHours()+'h'+String(d.getMinutes()).padStart(2,'0')};
+const ultimo=k=>lista('pedidos').filter(p=>p.escopo===k).sort((a,b)=>(b.criado_em||'').localeCompare(a.criado_em||''))[0];
+const vale=(p,m)=>p&&Date.now()-new Date(p.terminado_em||p.criado_em)<m*6e4;
+const corre=k=>{const p=ultimo(k);return p&&['enviado','fazendo'].includes(p.estado)&&vale(p,20)};
+const proxima=()=>{const d=new Date();let H=d.getHours()+(d.getMinutes()>=7?1:0);return H<8||H>22?'8h07':H+'h07'};
+const nomeEsc=k=>k==='tudo'?'todos os projetos':'os '+COR[k];
+function textoPed(p){
+  if(!p)return'';if(p.estado==='feito'||p.estado==='nao_deu')return vale(p,60)?(p.estado==='feito'?'Atualizado às ':'Não deu às ')+hora(p.terminado_em)+'. '+(p.resposta||''):'';
+  if(p.estado==='fila')return vale(p,900)?'FALTA ENVIAR no chat, desde '+hora(p.criado_em)+'. Se você não enviar, entra na conferência das '+proxima()+'.':'';
+  return vale(p,20)?(p.estado==='fazendo'?'O Claude está conferindo agora.':'Pedido às '+hora(p.criado_em)+'. A conferência está começando.'):vale(p,900)?'Sem resposta ao pedido das '+hora(p.criado_em)+'. Toque para pedir de novo.':'';
+}
+const pedidoChat=k=>'Atualize a Central agora: '+nomeEsc(k)+'.';
+const linhaPed=k=>{const p=ultimo(k),x=textoPed(p);return x&&h('p',{c:'sm ped',role:'status'},x,p.estado==='fila'&&h('button',{c:'bt b',on:()=>passa(pedidoChat(k))},'Copiar e abrir o chat'))};
+function geralPed(){const l=linhaPed('tudo'),e=$('pgeral');e.hidden=!l;e.replaceChildren(...(l?l.childNodes:[]));$('tudo').classList.toggle('vai',!!corre('tudo'))}
+const direto=()=>fio&&fioPode==='available';
+function entrega(b,x){
+  const velho=S.pedidos?.fio?.thread,novo=()=>fio.anchorFor(b).then(anchor=>fio.sendToClaude({anchor,text:x}));
+  return(velho?fio.sendToClaude({threadId:velho,text:x}).catch(e=>['not_found','reply_limit','invalid'].includes(e?.code)?novo():Promise.reject(e)):novo()).then(r=>{if(r?.threadId&&r.threadId!==velho)grava('fio',{thread:r.threadId},null,'pedidos')});
+}
+function atualiza(k,b){
+  if(!db)return avisa('Os dados não estão disponíveis agora.');
+  const a=corre(k)?ultimo(k):corre('tudo')?ultimo('tudo'):null;if(a)return avisa('Já pedi às '+hora(a.criado_em)+'. O Claude está conferindo.');
+  const id='u-'+Date.now().toString(36),d={escopo:k,criado_em:new Date().toISOString(),estado:'enviado',resposta:'',terminado_em:''},tx=pedidoChat(k)+' Pedido '+id+', feito no botão Atualizar.';
+  let via=null;
+  if(direto())via=entrega(b,tx);
+  else if(sala&&pega())via=sala.sendToClaudeSession({label:'Atualizar '+nomeEsc(k),tipo:'atualizar_central',escopo:k,pedido:id},{deliver:'userActivation' in MessageEvent.prototype?'send':'stage'});
+  const vias='comentario '+(fio?fioPode:'nao')+', chat '+(sala?modo:'nao');
+  if(!via){passa(pedidoChat(k));return grava(id,{...d,estado:'fila',erro:'copiado: '+vias},null,'pedidos')}
+  const fila=e=>grava(id,{...d,estado:'fila',erro:String(e?.code||e?.name||'erro').slice(0,40)+': '+String(e?.message||'').slice(0,160)+' '+vias},()=>passa(pedidoChat(k)),'pedidos');
+  grava(id,d,null,'pedidos');avisa('Chamando o Claude…');via.then(()=>avisa('Pedido entregue ao Claude.')).catch(fila);
+}
+if(window.claude?.use)window.claude.use('comments').then(async c=>{fio=c;const v=async()=>{fioPode=await c?.canSendToClaude?.().catch(()=>'off')||'off'};await v();document.addEventListener('visibilitychange',()=>document.hidden||v());addEventListener('focus',v)}).catch(()=>{});
+setInterval(()=>{if(!document.hidden&&lista('pedidos').some(p=>vale(p,70))){geralPed();inicio()}},60000);
+let aba={};try{aba=JSON.parse(localStorage.getItem('central-abas'))||{}}catch{}
+const guardaAba=()=>{try{localStorage.setItem('central-abas',JSON.stringify(aba))}catch{}};
+// arquivar: só ele decide; o projeto sai dos inativos e vai para a última aba
+function arquiva(p,v,mudo){
+  if(!db)return avisa('Os dados não estão disponíveis agora.');peca='';
+  db.doc('projetos/'+p.id).update({arquivado:v,arquivado_em:v?hoje():''}).then(()=>mudo||avisa(v?p.nome+' foi para os arquivados.':p.nome+' voltou para os inativos.',()=>arquiva(p,!v,true))).catch(()=>avisa('Não consegui guardar. Tente de novo.'));
+}
+const DO_CLAUDE=/^https:\/\/claude\.ai\/(code|chat|messages)\//;
+const ondeDe=(p,q)=>DO_CLAUDE.test(q.onde_url||'')?{u:q.onde_url,n:q.onde_nome||p.conversa_nome||p.nome}:DO_CLAUDE.test(p.conversa_url||'')?{u:p.conversa_url,n:p.conversa_nome||p.nome}:null;
+const foi={};let escreve='';
+// tocar numa opção abre a conversa onde o Claude perguntou; a escolha é feita lá
+function vaiLa(p,q,o,rot,c){
+  const k=p.id+'/'+q.id,a=h('a',{c,href:o.u,target:'_blank',rel:'noopener'},rot?.rotulo||'Abrir e responder no Claude',rot&&(rot.efeito||rot.sugerida)&&h('span',{},(rot.sugerida?'Recomendada pelo Claude. ':'')+(rot.efeito||'')));
+  if(rot&&foi[k]===rot.rotulo)a.dataset.foi='';
+  a.addEventListener('click',()=>{if(!rot)return;foi[k]=rot.rotulo;a.parentNode.querySelectorAll('.opc').forEach(x=>delete x.dataset.foi);a.dataset.foi='';
+    if(p.colar)copia((/\?\s*$/.test(q.pergunta)?q.pergunta+'\n':'')+rot.rotulo).then(ok=>ok&&avisa('Copiado. Cole na conversa e envie.'))});
+  return a;
+}
+function painel(p,k){
+  const dorme=k==='inativo'||k==='arquivado';
+  const lg=lista('ligacoes').filter(l=>P(l.de)&&P(l.para)&&(l.de===p.id||l.para===p.id)),viz=[...new Set(lg.map(l=>l.de===p.id?l.para:l.de))];
+  const st=soltas(p),nc=st.filter(r=>est(r)==='colar').length,feita=rs=>Promise.all(rs.map(r=>db.doc('recados/'+r.id).update({estado:'colada'}))).then(()=>avisa('Marcada como entregue.',()=>rs.forEach(r=>db.doc('recados/'+r.id).update({estado:r.estado})))).catch(()=>avisa('Não consegui guardar. Tente de novo.'));
+  const copiado=()=>{const x=st.map(cola).concat((rasc[p.id]||'').trim()||[]).join('\n\n');if(x)copia(x).then(ok=>avisa(ok?'Copiado. Agora cole na conversa e envie.':'Não consegui copiar. Copie o texto da sua resposta à mão.'))};
+  const linha=r=>h('div',{c:'dada '+REC[est(r)][0]},h('p',{},selo(r)),h('p',{style:'overflow-wrap:anywhere'},'Você respondeu: '+r.texto),!(r.resposta&&est(r)==='colar')&&h('p',{c:'mut sm'},est(r)==='colar'&&p.colar_motivo==='aparelho'?'Ainda não chegou ao projeto. Ele só aceita mensagens dos seus aparelhos confiáveis: abra a conversa e cole lá.':REC[est(r)][2]),r.resposta&&est(r)!=='colada'&&h('p',{c:'sm'},'Claude: '+r.resposta),est(r)==='fila'&&h('button',{c:'bt b',on:()=>passa(levar(r))},'Copiar e abrir o chat'),
+    h('div',{c:'ac'},est(r)==='colar'&&[h('button',{c:'bt b',on:()=>copia(cola(r)).then(ok=>avisa(ok?'Copiado.':'Não consegui copiar.'))},'Copiar'),h('button',{c:'bt b',on:()=>feita([r])},'Já colei')],h('button',{c:'bt b',on:()=>grava(r.id,null,()=>avisa('Resposta apagada daqui.',()=>grava(r.id,crua(r),null,'recados')),'recados')},'Apagar')));
+  const ta=h('textarea',{id:'ft','aria-label':'Sua resposta para '+p.nome,maxlength:1500,placeholder:dit?'Escreva ou fale a sua resposta':'Escreva a sua resposta'});ta.value=rasc[p.id]||'';ta.oninput=()=>rasc[p.id]=ta.value;ta.onblur=()=>setTimeout(()=>adia&&inicio(),250);
+  const vai=/^https:\/\//.test(p.conversa_url||'')&&h('a',{c:'ir',href:p.conversa_url,target:'_blank',rel:'noopener',id:'ir'},'Abrir a conversa');if(vai)vai.addEventListener('click',copiado);
+  const lembra=e=>{e.ontoggle=()=>{escreve=e.open?p.id:escreve===p.id?'':escreve};return e};
+  return h('div',{c:'aberto '+k},h('p',{c:'tt nm'},p.nome),h('p',{c:'mut'},(p.agendado?'Em pausa'+(k==='precisa'?', e perguntou algo a você':''):RIT[k])+(p.prazo?'. '+curta(p.prazo)+', '+falta(p.prazo)+': '+(p.prazo_texto||'prazo'):'')+'.'),
+    p.agendado&&[h('h3',{},'Por que está em pausa'),h('p',{id:'motivo'},(p.agendado_motivo||'O motivo ainda não apareceu na conversa do projeto.')+' '+p.agendado+'.')],h('h3',{},k==='travado'?'Onde parou':(k==='anda'||k==='precisa')&&!p.agendado?'O que está fazendo':'Onde ficou'),h('p',{},(p.trabalhando&&p.fazendo)||p.agora||''),
+    dorme&&p.proximo&&[h('h3',{},'Se voltar'),h('p',{},p.proximo)],
+    (k==='precisa'||k==='travado')&&[h('h3',{},'O que falta de você'),pend(p).map(q=>{const r=dada(p,q);return h('div',{c:'perg'},h('p',{c:'q'},q.pergunta),q.detalhe&&h('p',{c:'mut sm',style:'margin-top:4px'},q.detalhe),
+      q.acoes?.length&&h('div',{c:'lk'},q.acoes.map(a=>link(a.url,a.rotulo))),
+      (()=>{const L=ondeDe(p,q),op=q.opcoes?.length;if(!L)return op&&h('div',{c:'ops'},q.opcoes.map(o=>h('button',{c:'opc','aria-pressed':String(r?.texto===o.rotulo),on:()=>manda(p,q,o.rotulo)},o.rotulo,(o.efeito||o.sugerida)&&h('span',{},(o.sugerida?'Recomendada pelo Claude. ':'')+(o.efeito||'')))));
+        const fora=(q.acoes||[]).some(a=>/^https:\/\//.test(a.url||'')&&!DO_CLAUDE.test(a.url)&&!/claude\.ai\/artifact/.test(a.url));
+        return [h('p',{c:'onde'},(op?'Tocar numa opção abre a conversa, e você responde lá: ':fora?'O Claude pediu isto em: ':'Responda na conversa: ')+L.n+'.'),
+          op?h('div',{c:'ops'},q.opcoes.map(o=>vaiLa(p,q,L,o,'opc'))):!fora&&h('div',{c:'ac',style:'margin-top:10px'},vaiLa(p,q,L,null,'ir'))]})(),
+      r&&linha(r))}),livres(p).map(linha),
+    lembra(h('details',{c:'daqui',id:'daqui',open:escreve===p.id||!!rasc[p.id]},h('summary',{},'Escrever ou falar daqui'),h('div',{c:'fala'},ta,h('p',{c:'mut sm',id:'parc',role:'status'},dica),semMic(),h('div',{c:'ac'},h('button',{c:'bt',id:'voz',hidden:!dit,on:()=>fala('ft','parc','voz')},'Falar'),h('button',{c:'bt f',on:()=>{const t=ta.value.trim();if(!t)return ta.focus();const ab=pend(p).filter(q=>!dada(p,q));manda(p,ab.length===1&&(ab[0].opcoes?.length||/\?\s*$/.test(ab[0].pergunta))?ab[0]:null,t,()=>{rasc[p.id]=''})}},'Enviar resposta')),
+      h('p',{c:'mut sm'},(p.colar?(p.colar_motivo==='aparelho'?'Este projeto só aceita mensagens dos seus aparelhos confiáveis, então o Claude não entrega daqui.':'O Claude não escreve nesta conversa.')+' A resposta vai copiada: abra a conversa e cole.':direto()?'Um toque envia. O Claude recebe na hora e leva a resposta ao projeto.':pega()?'O Claude mostra a resposta e espera o seu Enviar. Depois, ele a leva ao projeto.':'A resposta vai copiada. Abra o chat, cole e envie: o Claude a leva ao projeto na hora.')+(p.gasta_plano?' ESTE PROJETO USA O SEU PLANO NORMAL.':'')))))],
+    nc>0&&h('div',{c:'falta'},h('p',{},nc===1?'1 resposta sua ainda não chegou ao projeto.':nc+' respostas suas ainda não chegaram ao projeto.'),h('p',{c:'mut sm'},'Toque em Abrir a conversa: '+(nc===1?'ela vai copiada':'elas vão copiadas juntas')+'. Cole lá, envie e volte para marcar.'),h('button',{c:'bt b',id:'colei',on:()=>feita(st.filter(r=>est(r)==='colar'))},nc===1?'Já colei':'Já colei todas')),
+    h('div',{c:'ac',style:'margin-top:14px'},vai,dorme&&h('button',{c:'bt f',id:'arq',on:()=>arquiva(p,k==='inativo')},k==='inativo'?'Arquivar':'Tirar dos arquivados'),h('button',{c:'bt',on:()=>abre(p.id)},'Ver tudo do projeto')),
+    vai&&!dorme&&h('p',{c:'mut sm',style:'margin-top:6px'},'Conversa: '+(p.conversa_nome||'projeto no Claude')+'.'),
+    viz.length&&[h('h3',{style:'margin-bottom:8px'},'Ligados a ele'),h('div',{c:'mini'},viz.map(i=>h('button',{on:()=>{if(/inativo|arquivado/.test(ritmo(P(i))))return abre(i);peca=i;inicio();document.querySelector('[data-p="'+CSS.escape(i)+'"]')?.scrollIntoView({block:'center'})}},seta(ritmo(P(i)),26),nome(i))))],
+    h('button',{c:'bt vt',id:'volta',on:()=>volta(k)},'Minimizar e voltar aos '+COR[k]));
+}
+const COR={anda:'verdes',precisa:'amarelos',travado:'vermelhos',inativo:'inativos',arquivado:'arquivados'};
+// fecha o projeto aberto e leva ao começo do grupo dele
+function volta(k){
+  sobe(k);
+  document.activeElement?.blur?.();if(ouve!=='idle')dit?.stop();ouve='idle';peca='';dica='';if($('dlg').open)$('dlg').close();if(location.hash!=='#inicio'&&location.hash)location.hash='#inicio';
+  if(k==='inativo'||k==='arquivado'){aba[k]=true;guardaAba()}inicio();
+  sobe(k);
+}
+// leva ao começo do grupo. Confere de novo algumas vezes, porque o teclado fechando ou um dado chegando muda a altura da página
+let subindo=0;
+function sobe(k){
+  const vez=++subindo,para=()=>{if(subindo===vez)subindo=0},vai=()=>{if(subindo!==vez)return;const g=document.querySelector('.grupo.'+k);if(!g)return;const d=()=>g.getBoundingClientRect().top-10;if(Math.abs(d())>3){scrollTo(0,Math.max(0,scrollY+d()));if(Math.abs(d())>3)g.scrollIntoView({block:'start'})}};
+  vai();requestAnimationFrame(vai);for(const ms of[80,200,400,700])setTimeout(vai,ms);setTimeout(()=>{const c=document.querySelector('.grupo.'+k+'>h2');if(subindo===vez&&c){c.tabIndex=-1;c.focus({preventScroll:true})}},420);setTimeout(para,760);
+  for(const e of['touchstart','wheel'])addEventListener(e,para,{once:true,passive:true});
+}
+// resposta: guarda sempre e, quando dá, entrega na conversa com o Claude no mesmo toque
+const limpa=t=>String(t||'').replace(/\p{Cf}/gu,'').slice(0,1500);
+function manda(p,q,texto,ok){
+  const id='r-'+Date.now().toString(36),dir=!p.colar&&direto(),ja=dir||!p.colar&&pega()&&sala,m={projeto:p.id,texto,pergunta:q?.pergunta||'',pid:q?.id||'livre',pedido:'repassar',criado_em:new Date().toISOString(),estado:p.colar?'colar':ja?'chat':'fila',resposta:'',respondido_em:''};
+  document.activeElement?.blur?.();
+  const cp=p.colar?copia(cola(m)):null;if(!p.colar&&!ja)passa(levar(m),()=>grava(id,null,null,'recados'));
+  grava(id,m,()=>{ok&&ok();inicio();if(!ja){const des=()=>grava(id,null,null,'recados');cp?cp.then(ok=>avisa((ok?'Copiada':'Guardada')+', mas ainda NÃO chegou ao projeto. Abra a conversa e cole.',des)):0}},'recados');if(!ja)return;
+  if(dir){avisa('Enviando…');return entrega($('volta')||document.body,levar(m)+'\n\nRecado '+id+', enviado no botão da Central.').then(()=>avisa('Enviada ao Claude.')).catch(()=>grava(id,{...m,estado:'fila'},()=>passa(levar(m)),'recados'))}
+  const d={label:'Resposta para '+p.nome,tipo:'resposta_da_central',recado:id,projeto:p.id,projeto_nome:p.nome,conversa:limpa(p.conversa_nome),pergunta:limpa(q?.pergunta),resposta:limpa(texto),pedido:'repassar'};
+  const fim=()=>avisa('Confira o chat.'),mal=()=>{grava(id,{...m,estado:'fila'},()=>passa(levar(m)),'recados')};
+  const env=()=>sala.sendToClaudeSession(d,{deliver:'userActivation' in MessageEvent.prototype?'send':'stage'});
+  env().then(fim).catch(()=>modo==='available_if_opened'?sala.sendToClaudeSession(d,{deliver:'stage'}).then(fim).catch(mal):mal());
+}
+// voz: o mesmo ditado do chat do Claude. O app do celular não o entrega às páginas; ali o botão some e a página diz onde ele funciona
+const CASA=location.origin+location.pathname;let voz='espera',alvo=null,lingua='pt';
+const copiaCasa=()=>h('button',{c:'bt',type:'button',on:ev=>{const b=ev.currentTarget,ok=()=>{b.textContent='Endereço copiado. Cole no navegador.'},mal=()=>{b.replaceWith(h('p',{c:'sm',style:'user-select:all;overflow-wrap:anywhere'},CASA))};
+    try{navigator.clipboard.writeText(CASA).then(ok,mal)}catch{mal()}}},'Copiar o endereço');
+if(NOAPP){const n=$('noapp');n.append(h('p',{c:'sm'},'Para o toque ir direto à pergunta, abra a Central no Brave. Aqui dentro do aplicativo, ele pode pedir autorização.'),copiaCasa());n.hidden=false}
+// tela cheia no navegador do celular: entra no primeiro toque num projeto, numa aba ou no fundo, e some com a barra do navegador.
+// Nunca num link ou botão de ação, para não gastar o toque deles. O botão do topo liga e desliga, e a escolha fica guardada
+if(false&&document.fullscreenEnabled&&matchMedia('(pointer:coarse)').matches){
+  const raiz=document.documentElement,b=$('tela');let quer=true;try{quer=localStorage.getItem('central-tela')!=='nao'}catch{}
+  const pinta=()=>b.setAttribute('aria-pressed',String(quer)),entra=()=>{if(!document.fullscreenElement)raiz.requestFullscreen({navigationUI:'hide'}).catch(()=>{})};
+  b.hidden=false;pinta();
+  b.addEventListener('click',()=>{quer=!document.fullscreenElement;try{localStorage.setItem('central-tela',quer?'sim':'nao')}catch{}pinta();quer?entra():document.exitFullscreen().catch(()=>{})});
+  addEventListener('click',e=>{const x=e.target;if(!quer||!x.closest||x.closest('#tela'))return;const a=x.closest('a,button,input,textarea,select,summary,label');if(!a||a.closest('nav')||a.hasAttribute('data-p'))entra()});
+}
+const semMic=()=>h('div',{c:'smic',hidden:voz!=='falta'},h('p',{c:'sm'},'Este navegador não oferece o ditado. No Chrome, aqui aparece o botão Falar. O microfone do seu teclado também serve.'));
+function mic(){document.querySelectorAll('.smic').forEach(x=>x.hidden=voz!=='falta');for(const i of['voz','mvoz'])if($(i))$(i).hidden=!dit}
+function fala(t,n,b){
+  if(!dit||!$(t))return;if(ouve!=='idle')return void dit.stop();alvo={t,n,b};
+  dit.start(lingua?{language:lingua}:undefined).catch(e=>{const c=e?.code,m=$(n);
+    if(c==='unavailable'&&lingua){lingua='';if(m)m.textContent='Toque em Falar mais uma vez.';return}
+    if(c==='unavailable'){dit=null;voz='falta';mic();return}
+    if(m&&c!=='stopped')m.textContent=c==='not_granted'?'O microfone está bloqueado para esta página. Libere em Permissões, no menu da página, e toque em Falar.':'Não consegui ouvir agora. Toque em Falar de novo.'});
+}
+if(window.claude?.use){setTimeout(()=>{if(voz==='espera'){voz='falta';mic()}},8000);window.claude.use('dictation').then(d=>{dit=d||null;voz=d?'tem':'falta';mic();if(!d)return;
+  d.onPartial(({text})=>{const n=$(alvo?.n);if(n)n.textContent=text||'Ouvindo…'});
+  d.onFinal(({text})=>{const t=$(alvo?.t);if(!t)return;t.value=(t.value+text).replace(/^\s+/,'');t.oninput?.()});
+  d.onState(({state})=>{ouve=state;const b=$(alvo?.b),n=$(alvo?.n);if(b){b.textContent=state==='idle'?'Falar':'Parar de ouvir';b.classList.toggle('ouve',state!=='idle')}if(n&&state!=='idle')n.textContent=state==='listening'?'Ouvindo…':'';else if(n&&n.textContent==='Ouvindo…')n.textContent='';if(state==='idle'&&adia)inicio()});
+}).catch(()=>{voz='falta';mic()})}else voz='falta';
+const evento=(e,semNome)=>h('div',{c:'ev'},h('div',{c:'c'},h('span',{c:'t'+(e.tipo==='sua_vez'||e.tipo==='bloqueio'?' x':'')},TIPO[e.tipo]||'Marco'),
+  semNome?h('span',{},longa(e.data)):P(e.projeto)?h('button',{on:()=>abre(e.projeto)},nome(e.projeto)):h('span',{},'Geral'),e.hora&&h('span',{c:'mut'},e.hora)),
+  h('p',{},e.texto),h('p',{c:'mut sm'},'Fonte: ',link(e.fonte_url,e.fonte||'não informada'),e.confirmado===false?'. NÃO CONFIRMADO':''));
+const eventos=f=>lista('historico').filter(f||(()=>1)).sort((a,b)=>((b.data||'')+(b.hora||'')).localeCompare((a.data||'')+(a.hora||'')));
+function hist(){
+  if(!S.historico)return;const v=$('fp').value,all=eventos(e=>!v||e.projeto===v),ds=new Map();
+  for(const e of all.slice(0,nHist)){if(!ds.has(e.data))ds.set(e.data,[]);ds.get(e.data).push(e)}
+  $('hist').replaceChildren(...(all.length?[...ds].map(([d,es])=>h('div',{c:'dia'},h('h2',{},longa(d)),h('div',{},es.map(e=>evento(e))))):[h('p',{c:'mut'},'Nada registrado para este projeto ainda.')]));
+  $('mais').hidden=all.length<=nHist;
+}
+function selects(){
+  if(!S.projetos)return;const o=lista('projetos').sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  for(const [i,t] of [['fp','Todos os projetos'],['op','Geral'],['mp','Geral']]){const s=$(i),v=s.value;s.replaceChildren(h('option',{value:''},t),...o.map(p=>h('option',{value:p.id},p.nome)));s.value=v;if(s.selectedIndex<0)s.value=''}
+}
+function abre(id){aberto=id;detalhe();if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0}
+function detalhe(){
+  const p=P(aberto);if(!p)return;const lg=lista('ligacoes').filter(l=>P(l.de)&&P(l.para)&&(l.de===aberto||l.para===aberto)),ev=eventos(e=>e.projeto===aberto);
+  $('dt').textContent=p.nome;$('ds').replaceChildren(seta(ritmo(p),38));
+  const b=(t,x)=>x?[h('h3',{},t),h('p',{},x)]:[];
+  $('dc').replaceChildren(...[
+    h('p',{c:'mut',style:'padding-top:10px'},RIT[ritmo(p)]+(p.situacao==='ativo'?'':', '+(SIT[p.situacao]||'').toLowerCase())+(p.tipo==='ferramenta'?', ferramenta':'')+(p.prazo?'. '+curta(p.prazo)+', '+falta(p.prazo)+': '+(p.prazo_texto||'prazo'):'')),
+    ['precisa','travado'].includes(ritmo(p))&&h('div',{c:'pede '+ritmo(p)},'Espera você: '+(p.espera_texto||''),h('div',{},h('button',{c:'bt b',on:()=>{peca=aberto;$('dlg').close();location.hash='#inicio';inicio();setTimeout(()=>document.querySelector('.aberto')?.scrollIntoView({block:'start'}),60)}},'Responder agora'))),
+    h('button',{c:'bt',style:'margin-top:14px',on:()=>{const i=aberto;$('dlg').close();$('mp').value=i;location.hash='#mensagens';setTimeout(()=>$('mt').focus(),60)}},'Mandar mensagem sobre este projeto'),
+    p.agendado&&b('Por que está em pausa',(p.agendado_motivo||'O motivo ainda não apareceu na conversa do projeto.')+' '+p.agendado+'.'),b('Objetivo',p.objetivo),b('Onde está',p.agora),b('Próximo passo',p.proximo),
+    h('h3',{},'Última mudança'),h('p',{},longa(p.mudou_em)+'. Fonte: ',link(p.fonte_url,p.fonte||'não informada')),
+    p.confirmado===false&&h('div',{c:'duv'},'NÃO CONFIRMADO: '+(p.duvida||'')),
+    p.links?.length?[h('h3',{},'Abrir'),h('div',{c:'lk'},p.links.map(l=>link(l.url,l.rotulo)))]:[],
+    lg.length?[h('h3',{},'Ligações'),lg.map(l=>h('p',{},l.de===aberto?'→ '+nome(l.para)+': '+l.rotulo:'← '+nome(l.de)+': '+l.rotulo))]:[],
+    h('h3',{style:'margin-bottom:8px'},'Histórico'),ev.length?ev.map(e=>evento(e,1)):h('p',{c:'mut'},'Nada registrado ainda.'),
+    h('div',{c:ritmo(p)},h('button',{c:'bt vt',on:()=>volta(ritmo(p))},'Fechar e voltar aos '+COR[ritmo(p)]))
+  ].flat(2).filter(Boolean));
+}
+function avisa(t,volta){const a=$('aviso');a.replaceChildren(h('span',{},t),volta?h('button',{on:()=>{a.hidden=true;volta()}},'Desfazer'):'');a.hidden=false;clearTimeout(avisa.t);avisa.t=setTimeout(()=>a.hidden=true,volta?9000:5000)}
+// no app do celular a página não alcança o Claude: a mensagem vai copiada e ele a envia no chat, que atende na hora
+const CHAT='https://claude.ai/messages';
+function passa(x,des){const cp=copia(x);cp.then(ok=>{const a=$('aviso');a.replaceChildren(h('span',{},ok?'COPIADO. Falta enviar: abra o chat, cole e envie.':'Não consegui copiar. Escreva no chat: '+x),h('a',{id:'irchat',href:CHAT,target:'_blank',rel:'noopener',c:'bt b'},'Abrir o chat'),des?h('button',{on:()=>{a.hidden=true;des()}},'Desfazer'):'');a.hidden=false;clearTimeout(avisa.t);avisa.t=setTimeout(()=>a.hidden=true,25000)});return cp}
+// leva juntas todas as respostas do projeto que ainda não saíram, para uma cópia não apagar a outra
+const levar=r=>{const o=lista('recados').filter(x=>x.projeto===r.projeto&&x.pedido==='repassar'&&x.estado==='fila'&&x.id!==r.id&&x.criado_em!==r.criado_em&&!(r.pergunta&&x.pergunta===r.pergunta)).sort((a,b)=>(a.criado_em||'').localeCompare(b.criado_em||''));o.push(r);
+  return'Leve agora ao projeto '+(r.projeto?nome(r.projeto):'Geral')+(o.length>1?' estas minhas respostas.':' esta minha resposta.')+o.map(x=>(x.pergunta?'\n\nPergunta: '+x.pergunta:'\n')+'\nResposta: '+x.texto).join('')};
+const grava=(id,d,ok,col='objetivos')=>db?db.doc(col+'/'+id)[d?'set':'delete'](...(d?[d]:[])).then(()=>{ok&&ok();return true}).catch(()=>{avisa('Não consegui guardar. Tente de novo.');return false}):(avisa('Os dados não estão disponíveis agora.'),Promise.resolve(false));
+const crua=o=>{const {id,...d}=o;return d};
+function objs(){
+  if(!S.objetivos||editando)return;const o=lista('objetivos').sort((a,b)=>(a.feito-b.feito)||(b.criado||'').localeCompare(a.criado||'')||(a.ordem||0)-(b.ordem||0));
+  $('objs').replaceChildren(...(o.length?o.map(x=>{
+    const d=h('div',{c:'obj'+(x.feito?' feito':'')});
+    const ver=()=>d.replaceChildren(h('p',{c:'o'},x.texto),h('p',{c:'mut sm'},(P(x.projeto)?nome(x.projeto):'Geral')+', desde '+longa(x.criado)+(x.origem?'. '+x.origem:'')+(x.feito&&x.feito_em?'. Alcançado em '+longa(x.feito_em):'')),
+      h('div',{c:'ac'},h('button',{c:'bt b',on:()=>grava(x.id,{...crua(x),feito:!x.feito,feito_em:x.feito?'':hoje()})},x.feito?'Reabrir':'Marcar como alcançado'),
+      h('button',{c:'bt b',on:()=>{editando=x.id;const t=h('textarea',{id:'edita','aria-label':'Editar objetivo',maxlength:600});t.value=x.texto;const sai=()=>{editando='';objs()};
+        d.replaceChildren(t,h('div',{c:'ac'},h('button',{c:'bt f',on:()=>{const v=t.value.trim();if(!v)return t.focus();grava(x.id,{...crua(x),texto:v}).then(ok=>ok&&sai())}},'Guardar'),h('button',{c:'bt',on:sai},'Cancelar')));t.focus()}},'Editar'),
+      h('button',{c:'bt b',on:()=>grava(x.id,null,()=>avisa('Objetivo apagado.',()=>grava(x.id,crua(x))))},'Apagar')));
+    ver();return d}):[h('p',{c:'mut'},'Nenhum objetivo ainda. Escreva o primeiro aí em cima.')]));
+}
+$('novo').onsubmit=e=>{e.preventDefault();const t=$('ot').value.trim();if(!t)return $('ot').focus();const id='o-'+Date.now().toString(36);$('os').disabled=true;
+  grava(id,{texto:t,projeto:$('op').value,criado:hoje(),feito:false,feito_em:'',ordem:Math.floor(Date.now()/1000),origem:'Escrito por você aqui'}).then(ok=>{$('os').disabled=false;if(ok){$('ot').value='';avisa('Objetivo guardado.')}})};
+// mensagens: ficam na fila (recados) até o Claude ler; ele escreve estado e resposta
+const quando=s=>{const d=new Date(s||'');return isNaN(d)?'':d.toLocaleDateString('pt-BR',{day:'numeric',month:'long'})+', às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+function recs(){
+  if(!S.recados)return;const o=lista('recados').sort((a,b)=>(b.criado_em||'').localeCompare(a.criado_em||''));
+  $('recs').replaceChildren(...(o.length?o.map(x=>h('div',{c:'obj'},h('div',{c:'ev',style:'padding:0'},h('div',{c:'c'},selo(x),h('span',{},P(x.projeto)?nome(x.projeto):'Geral'),h('span',{c:'mut'},quando(x.criado_em)))),
+    h('p',{style:'margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere'},x.texto),h('p',{c:'mut sm'},(x.pergunta?'Pergunta: '+x.pergunta+' ':'')+(x.pedido==='repassar'?REC[est(x)][2]||'Para levar ao projeto.':'Para atualizar a Central.')),
+    x.resposta&&h('div',{c:'resp'},h('p',{},x.resposta),h('p',{c:'mut sm'},'Claude'+(x.respondido_em?', '+quando(x.respondido_em):''))),
+    h('div',{c:'ac'},est(x)==='chat'&&h('button',{c:'bt b',on:()=>grava(x.id,{...crua(x),estado:'fila'},()=>passa(x.pedido==='repassar'?levar(x):'Registre agora na Central: '+x.texto),'recados')},'Copiar e abrir o chat'),
+      h('button',{c:'bt b',on:()=>grava(x.id,null,()=>avisa('Mensagem apagada.',()=>grava(x.id,crua(x),null,'recados')),'recados')},'Apagar')))):[h('p',{c:'mut'},'Nenhuma mensagem ainda.')]));
+}
+const monta=e=>({projeto:$('mp').value,texto:$('mt').value.trim(),pedido:document.querySelector('[name=mq]:checked').value,criado_em:new Date().toISOString(),estado:e,resposta:'',respondido_em:''});
+const guarda=(m,av)=>{$('ms').disabled=true;return grava('r-'+Date.now().toString(36),m,null,'recados').then(ok=>{$('ms').disabled=false;if(ok){$('mt').value='';av&&avisa(av)}return ok})};
+$('mnovo').onsubmit=e=>{e.preventDefault();const m=monta('fila');if(!m.texto)return $('mt').focus();const rg=m.pedido==='registrar',jm=rg||!P(m.projeto)?.colar;const tx=rg?'Registre agora na Central'+(m.projeto?', no projeto '+nome(m.projeto):'')+': '+m.texto:levar(m);if(jm&&direto()){m.estado='chat';entrega($('ms'),tx).then(()=>avisa('Enviada ao Claude.')).catch(()=>passa(tx))}else if(jm)passa(tx);guarda(m,jm?'':m.pedido==='repassar'?'Guardada. FALTA COLAR na conversa do projeto.':'')};
+if(window.claude?.use)window.claude.use('room').then(async room=>{
+  sala=room;const b=$('magora'),ve=async()=>{const a=modo;modo=await room?.canSendToClaudeSession?.().catch(()=>'off')||'off';b.hidden=!pega();if(a!==modo)inicio()};await ve();addEventListener('hashchange',ve);document.addEventListener('visibilitychange',()=>document.hidden||ve());
+  const deliver='userActivation' in MessageEvent.prototype?'send':'stage';
+  b.onclick=()=>{const m=monta('chat');if(!m.texto)return $('mt').focus();const limpo=m.texto.replace(/\p{Cf}/gu,'').slice(0,1500);
+    room.sendToClaudeSession({label:'Mensagem da Central: '+(m.projeto?nome(m.projeto):'Geral'),projeto:m.projeto||'geral',texto:limpo,pedido:m.pedido},{deliver}).then(()=>guarda(m,'Confira o chat.')).catch(()=>avisa('Pode não ter chegado ao Claude. Use Enviar.'))};
+}).catch(()=>{});
+// circuito: fundo, fios e setas são UMA rede. A corrente sai do chip do título, desce pelo tronco, entra em cada seta quando a cauda dela passa pelo fio,
+// corre até a ponta e sai pela trilha do fundo. O giro e a corrente seguem o mesmo relógio
+const rede=(()=>{
+  try{localStorage.removeItem('central-anim')}catch{}
+  const NS='http://www.w3.org/2000/svg',G=12,V=64,Q=70,F=$('fundo'),K=$('sinal'),VD=[0,230,118],COR={anda:VD,precisa:[255,201,60],travado:[255,77,87],inativo:[124,143,135],arquivado:[84,100,93]},FIO={anda:'#0f6b45',precisa:'#7d5f14',travado:'#7a2630',inativo:'#34463f',arquivado:'#27352f'},BASE='#174a35';
+  let L=[],S1=[],folhas=[],pu=[],W=0,H=0,q=1,anc=0,alt=0,id=0,ult=0,ped=0;
+  const med=p=>{const a=[0];for(let i=1;i<p.length;i++)a.push(a[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));return a};
+  const onde=(l,[x,y])=>{let m=1e9,d=0;for(let i=1;i<l.p.length;i++){const [a,b]=l.p[i-1],[c,e]=l.p[i],t=l.ac[i]-l.ac[i-1]||1,u=Math.max(0,Math.min(1,((x-a)*(c-a)+(y-b)*(e-b))/t/t)),k=Math.hypot(a+(c-a)*u-x,b+(e-b)*u-y);if(k<m){m=k;d=l.ac[i-1]+u*t}}return d};
+  const poe=(p,o={})=>{const l={p,ac:med(p),pai:o.pai||null,k:o.k||'',viva:o.viva!==false,filhos:0,fim:o.fim!==false};l.t=l.ac.at(-1);if(l.pai){l.em=onde(l.pai,p[0]);l.pai.filhos++}L.push(l);return l};
+  // caminho inteiro desde o chip, com a cor de cada trecho
+  const rota=(l,ate)=>{const c=[];for(let x=l,f=l.t;x&&x!==ate;f=x.em,x=x.pai)c.unshift([x,f]);const p=[],cor=[];let base=0;
+    for(const [x,f] of c){cor.push([base,x.k&&x.k!=='base'?COR[x.k]:x.cor||VD]);for(let i=0;i<x.p.length;i++)if(x.ac[i]<f-.01)p.push(x.p[i]);const j=x.ac.findIndex(v=>v>=f-.01),i=Math.max(1,j),u=(f-x.ac[i-1])/(x.ac[i]-x.ac[i-1]||1);p.push([x.p[i-1][0]+(x.p[i][0]-x.p[i-1][0])*u,x.p[i-1][1]+(x.p[i][1]-x.p[i-1][1])*u]);base+=f}
+    const ac=med(p);return{p,ac,t:ac.at(-1),cor}};
+  const sorte=n=>()=>{n=(n+0x6D2B79F5)|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  function monta(){
+    ped=0;const sy=scrollY,ret=e=>{const r=e.getBoundingClientRect();return{x:r.left,y:r.top+sy,w:r.width,h:r.height,r:r.right,b:r.bottom+sy}};
+    W=document.documentElement.clientWidth;H=F.clientHeight;if(!W||!H)return;
+    const C=Math.ceil(W/G)+1,N=Math.ceil(H/G)+1,duro=new Uint8Array(C*N),mole=new Uint8Array(C*N);L=[];S1=[];
+    const tapa=(x,y,r,b)=>{for(let j=Math.max(0,Math.ceil(y/G));j<=Math.min(N-1,Math.floor(b/G));j++)for(let i=Math.max(0,Math.ceil(x/G));i<=Math.min(C-1,Math.floor(r/G));i++)duro[j*C+i]=1};
+    const risco=(p,a,b)=>{for(let i=1;i<p.length;i++){const [x,y]=p[i-1],[z,w]=p[i],n=Math.max(1,Math.ceil(Math.hypot(z-x,w-y)/5));for(let u=0;u<=n;u++){const X=x+(z-x)*u/n,Y=y+(w-y)*u/n;for(let j=Math.max(0,Math.ceil((Y-b)/G));j<=Math.min(N-1,Math.floor((Y+b)/G));j++)for(let k=Math.max(0,Math.ceil((X-b)/G));k<=Math.min(C-1,Math.floor((X+b)/G));k++){const c=j*C+k;mole[c]=1;if(Math.abs(X-k*G)<=a&&Math.abs(Y-j*G)<=a)duro[c]=1}}}};
+    // nada passa por baixo de texto, botão ou círculo
+    const rg=document.createRange(),sec=document.querySelector('main>section:not([hidden])');
+    for(const e of document.querySelectorAll('header h1,#conf,nav a,header button,#fora'))e.tagName==='BUTTON'||e.tagName==='A'?(r=>tapa(r.x-5,r.y,r.r+5,r.b))(ret(e)):(rg.selectNodeContents(e),[...rg.getClientRects()].forEach(r=>tapa(r.left-6,r.top+sy-3,r.right+6,r.bottom+sy+3)));
+    if(sec)for(const e of sec.querySelectorAll('.nm,.ag,.vazio,.aberto,.card,.ev,.obj,.grupo>h2,p,label,textarea,select,button,h3,legend,#faixas span,#faixas div')){if(/^(SPAN|DIV)$/.test(e.tagName)&&!e.matches('.nm,.ag,.aberto,.ev,.obj,.card')&&![...e.childNodes].some(n=>n.nodeType===3&&n.data.trim()))continue;if(e.classList.contains('peca')||e.classList.contains('tab')||!e.classList.contains('aberto')&&e.parentNode.closest('.aberto,.card,.obj'))continue;if(e.tagName==='H2'){const r=ret(e);tapa(r.x-3,r.y,r.x+22,r.b-6)}const caixa=/TEXTAREA|SELECT|BUTTON/.test(e.tagName)||e.matches('.aberto,.card,.obj');
+      if(caixa){const r=ret(e);r.w&&tapa(r.x-6,r.y-6,r.r+6,r.b+6)}else{rg.selectNodeContents(e);for(const r of rg.getClientRects())r.width&&tapa(r.left-7,r.top+sy-4,r.right+7,r.bottom+sy+4)}}
+    const lo=ret($('logo')),nx=ret(document.querySelector('nav')),T=Math.round(nx.x-9)+.5,ly=Math.round(lo.y+lo.h/2)+.5,gs=[...(sec?.querySelectorAll('.grupo')||[])].map(g=>{const k=g.classList[1],h=ret(g.querySelector('h2')),fl=new Map();
+      g.querySelectorAll('.peca>.anel').forEach(a=>{const r=ret(a),y=Math.round(r.y);fl.has(y)||fl.set(y,[]);const pc=ret(a.parentNode);fl.get(y).push({x:Math.round(r.x+r.w/2)+.5,y:r.y+r.h/2,R:r.w*.36,g:a.querySelector('.g'),pr:pc.r,pb:pc.b})});return{k,h,fl:[...fl].sort((a,b)=>a[0]-b[0]).map(v=>v[1])}});
+    const barra=v=>Math.round(v[0].y-36-20)+.5,fimY=gs.length?Math.max(...gs.map(g=>g.fl.length?barra(g.fl.at(-1))-8:g.h.b-8)):H-30;
+    const tronco=poe([[lo.x+lo.w*.06,ly],[T+6,ly],[T,ly+6],[T,fimY]],{k:'base',fim:!gs.length});
+    for(const g of gs){const viva=g.k==='anda'||g.k==='precisa',ry=Math.round(g.h.b)-.5,o={k:g.k,viva};
+      const regua=poe([[T,ry-7],[T+7,ry],[nx.r,ry]],{...o,pai:tronco,fim:false}),st=[];
+      for(const v of g.fl){const by=barra(v),u=v.at(-1),fy=a=>g.k==='travado'?by+13:a.y-a.R,bus=poe([[T,by-8],[T+8,by],[u.x-9,by],[u.x,by+9],[u.x,fy(u)]],{...o,pai:tronco,fim:g.k==='travado'});
+        for(const a of v){const l=a===u?bus:poe([[a.x-9,by],[a.x,by+9],[a.x,fy(a)]],{...o,pai:bus,fim:g.k==='travado'});tapa(a.x-a.R-9,a.y-a.R-9,a.x+a.R+9,a.y+a.R+9);
+          if(viva){const gx=Math.round(a.pr+3)+.5,pb=Math.max(...v.map(z=>z.pb));a.sai=poe([[a.x+a.R,a.y],[gx-7,a.y],[gx,a.y+7],[gx,Math.round(pb-2)]],{...o,pai:l,fim:true});a.sai.em=l.t;a.l=l;st.push(a)}}}
+      if(st.length)S1.push({...g,st,T:g.k==='anda'?7:13,regua})}
+    for(const l of L)risco(l.p,7,15);
+    // o fundo brota da própria rede, em passos de 45 graus, e só ocupa o que está vazio
+    const D=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]],livre=(x,y,m)=>x>0&&y>0&&x<C-1&&y<N-1&&!duro[y*C+x]&&(m||!mole[y*C+x]),chips=[];
+    for(let i=0;i<L.length&&L.length<1100;i++){const l=L[i];
+      for(let j=1;j<l.p.length;j++){const [x1,y1]=l.p[j-1],[x2,y2]=l.p[j],hz=Math.abs(y1-y2)<.6,vt=Math.abs(x1-x2)<.6;if(!hz&&!vt||Math.hypot(x2-x1,y2-y1)<18)continue;
+        const a0=hz?Math.min(x1,x2):Math.min(y1,y2),a1=hz?Math.max(x1,x2):Math.max(y1,y2),fixo=hz?y1:x1;
+        for(let n=Math.ceil(a0/G);n*G<=a1;n++)for(const s of[-1,1]){const R=sorte((n*7349)^(Math.round(fixo)*9151)^(s*31)^(hz?5:11));R();if(R()>.34)continue;
+          const m=s<0?Math.floor((fixo-7)/G):Math.ceil((fixo+7)/G),dd=Math.abs(m*G-fixo),w=R()<.5?-1:1,ini=n*G-w*dd;if(ini<a0+3||ini>a1-3)continue;
+          let x=hz?n:m,y=hz?m:n;if(!livre(x,y,1))continue;let d=D.findIndex(v=>hz?v[0]===w&&v[1]===s:v[0]===s&&v[1]===w);
+          const p=[hz?[ini,fixo]:[fixo,ini],[x*G,y*G]];let cel=0,pare=0;d=(d+(R()<.5?1:7))%8;
+          for(let e=0;e<2+R()*3&&!pare;e++){const c=d%2?1+Math.floor(R()*2):3+Math.floor(R()*8);let u=0;for(;u<c;u++){const X=x+D[d][0],Y=y+D[d][1];if(!livre(X,Y,cel<2)){pare=1;break}x=X;y=Y;cel++}if(u)p.push([x*G,y*G]);if(d%2&&pare&&u)break;d=(d+(R()<.5?1:7))%8}
+          if(cel<4)continue;let chip=0;const [ax,ay]=p.at(-2),[bx,by]=p.at(-1);
+          if(Math.abs(ax-bx)<1&&by>ay&&R()<.45){let ok=1;for(let u=-3;u<=3;u++)for(let v=1;v<=5;v++)if(!livre(x+u,y+v,0))ok=0;if(ok){chip=1;chips.push([bx-26,by+5,52,34]);tapa(bx-32,by,bx+32,by+46)}}
+          const f=poe(p,{k:'',pai:l,viva:l.viva,fim:!chip});f.cor=l.k==='precisa'||l.cor===COR.precisa?COR.precisa:VD;risco(p,5,15)}}}
+    // desenho parado, uma vez só
+    const m={},via={},ds=p=>'M'+p.map(c=>c.map(v=>+v.toFixed(1)).join(' ')).join('L');for(const l of L){const c=l.k&&l.k!=='base'?FIO[l.k]:BASE;m[c]=(m[c]||'')+ds(l.p);if(l.fim){const [x,y]=l.p.at(-1);via[c]=(via[c]||'')+`M${(x-2.6).toFixed(1)} ${y.toFixed(1)}a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0`}}
+    const g=document.createElementNS(NS,'svg'),cam=(d,c,f)=>{const e=document.createElementNS(NS,'path');e.setAttribute('d',d);e.style.stroke=c;if(f)e.style.fill=f;g.append(e)};
+    cam(m[BASE]||'',BASE);for(const c in m)if(c!==BASE)cam(m[c],c);for(const c in via)cam(via[c],c,'#050807');
+    if(chips.length)cam(chips.map(([x,y,w,h])=>`M${x} ${y}h${w}v${h}h${-w}z`+[0,1,2,3,4].map(i=>`M${x+6+i*10} ${y}v-5M${x+6+i*10} ${y+h}v5`).join('')).join(''),BASE,'#07100c');
+    F.replaceChildren(g);
+    // relógio: cada seta gira com a corrente que chega nela
+    for(const g of S1){const b=Math.max(0,Math.min(...g.st.map(a=>{let l=a.l;while(l.pai!==tronco)l=l.pai;return l.em}))-150);g.de=b;g.tr=rota(tronco);g.ate=Math.max(...g.st.map(a=>{let l=a.l;while(l.pai!==tronco)l=l.pai;return l.em}));
+      for(const a of g.st){a.rt=rota(a.l);a.lo=a.rt.t-a.l.t;a.s=a.rt.t-b;const fs=L.filter(l=>!l.filhos&&(x=>{while(x&&x!==a.sai)x=x.pai;return x})(l));a.fs=(fs.length?fs:[a.sai]).map(l=>rota(l,a.l));
+        const an=a.g.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:g.T*1000,iterations:Infinity});an.startTime=((a.s/V+52/360*g.T)%g.T-g.T)*1000}}
+    folhas=L.filter(l=>!l.filhos&&l.viva&&(!l.k||l.k==='base'));pu=[];
+    alt=Math.min(H,innerHeight+400);q=Math.min(devicePixelRatio||1,2,Math.sqrt(7e6/(W*alt)));K.width=W*q;K.height=alt*q;K.style.width=W+'px';K.style.height=alt+'px';anc=-1e6;
+  }
+  const trecho=(k,r,a,b)=>{let i=1;while(i<r.ac.length-1&&r.ac[i]<=a)i++;const P=(d,i)=>{const u=(d-r.ac[i-1])/(r.ac[i]-r.ac[i-1]||1);return[r.p[i-1][0]+(r.p[i][0]-r.p[i-1][0])*u,r.p[i-1][1]+(r.p[i][1]-r.p[i-1][1])*u]};k.moveTo(...P(a,i));while(i<r.ac.length-1&&r.ac[i]<b)k.lineTo(...r.p[i++]);k.lineTo(...P(b,i))};
+  const corNa=(r,d)=>{let c=VD;for(const [b,v] of r.cor)if(d>=b-1)c=v;return c.join()};
+  // um pulso: cabeça clara e rastro que some, só no pedaço [lo,hi] do caminho
+  const pulso=(k,r,s,lo,hi)=>{if(s<=lo||s>=hi+Q)return;for(let b=0;b<7;b++){const e=Math.min(hi,s-b*Q/7),a=Math.max(lo,s-(b+1)*Q/7);if(e<=a)continue;const al=1-b/7,c=corNa(r,(a+e)/2);k.lineCap=b?'butt':'round';k.beginPath();trecho(k,r,a,e);k.strokeStyle=`rgba(${c},${(al*.22).toFixed(3)})`;k.lineWidth=5;k.stroke();k.strokeStyle=b?`rgba(${c},${al.toFixed(3)})`:'#effff6';k.lineWidth=1.6;k.stroke()}};
+  const nova=()=>{const a=scrollY-60,b=scrollY+innerHeight+60;for(let i=0;i<14;i++){const l=folhas[Math.floor(Math.random()*folhas.length)];if(!l)return;const y=l.p.at(-1)[1];if(y<a||y>b)continue;const r=rota(l);return{r,s:Math.max(0,r.t-l.t-140-Math.random()*160),lo:Math.max(0,r.t-l.t-300)}}};
+  const quadro=h=>{id=requestAnimationFrame(quadro);if(h-ult<30)return;const dt=Math.min(h-ult,90)/1000,t=h/1000,k=K.getContext('2d');ult=h;
+    const alvo=Math.max(0,Math.min(H-alt,scrollY-200));if(Math.abs(alvo-anc)>110||anc<0){anc=alvo;K.style.transform=`translateY(${anc}px)`}
+    k.setTransform(q,0,0,q,0,-anc*q);k.clearRect(0,anc,W,alt);k.lineCap='butt';k.lineJoin='round';
+    const v0=anc,v1=anc+alt;
+    for(const g of S1){const yy=g.st.map(a=>a.y);if(Math.max(...yy)<v0-200||Math.min(...yy)>v1+400)continue;
+      const smax=Math.max(...g.st.map(a=>a.s))+Q;for(let n=Math.floor(t/g.T);(t-n*g.T)*V<smax&&n>=0;n--){const s=(t-n*g.T)*V+g.de;pulso(k,g.tr,s,g.de,g.ate);for(const a of g.st)pulso(k,a.rt,s,a.lo,a.rt.t)}
+      for(const a of g.st){const vt=g.T*150/360,c=COR[g.k].join();for(let j=0,x=((t-a.s/V)%g.T+g.T)%g.T;j<3;j++,x+=g.T){
+        if(x<vt+.5){const u=Math.min(1,x/vt),gi=-52+360*x/g.T,fim=-38+u*300,ap=x>vt?1-(x-vt)/.5:1;for(let b=0;b<6;b++){const e=fim-b*11,i=Math.max(-38,e-11);if(e<=i)continue;const al=(1-b/6)*ap,A=(i+gi)*Math.PI/180,B=(e+gi)*Math.PI/180;k.beginPath();k.arc(a.x,a.y,a.R,A,B);k.strokeStyle=`rgba(${c},${(al*.3).toFixed(3)})`;k.lineWidth=7;k.stroke();k.strokeStyle=`rgba(239,255,246,${al.toFixed(3)})`;k.lineWidth=2.1;k.stroke()}}
+        if(x>vt){const r=a.fs[Math.abs(Math.round((t-a.s/V-x)/g.T))%a.fs.length];pulso(k,r,(x-vt)*V,0,r.t)}}}}
+    const n=Math.max(5,Math.min(13,Math.round(W*innerHeight/64000)));while(pu.length<n){const c=nova();if(!c)break;c.s-=pu.length*9;pu.push(c)}
+    pu=pu.filter(c=>{c.s+=V*dt;const T=c.r.t;pulso(k,c.r,c.s,c.lo,T);if(c.s>T){const u=1-(c.s-T)/Q;if(u<=0)return false;const [x,y]=c.r.p.at(-1);k.strokeStyle=`rgba(${corNa(c.r,T)},${(u*.8).toFixed(3)})`;k.lineWidth=1.4;k.beginPath();k.arc(x,y,2.6+(1-u)*8,0,7);k.stroke()}return true});
+  };
+  const roda=()=>{cancelAnimationFrame(id);if(!document.hidden){ult=0;id=requestAnimationFrame(quadro)}},pede=()=>{if(!ped)ped=requestAnimationFrame(monta)};
+  new ResizeObserver(pede).observe(F);document.fonts?.ready.then(pede);document.addEventListener('visibilitychange',roda);let la=innerHeight;addEventListener('resize',()=>{if(Math.abs(innerHeight-la)>120){la=innerHeight;pede()}});roda();
+  F.ver=()=>({L,S1,folhas});F.pede=pede;return{pede};
+})();
+$('tudo').prepend(icone());$('tudo').onclick=e=>atualiza('tudo',e.currentTarget);
+$('fp').onchange=()=>{nHist=40;hist()};$('mais').onclick=()=>{nHist+=40;hist()};
+$('msm').replaceWith(semMic());$('mvoz').onclick=()=>fala('mt','mparc','mvoz');$('fecha').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};$('dlg').onclose=()=>aberto='';
+function rota(){const v=['mapa','historico','objetivos','mensagens'].includes(location.hash.slice(1))?location.hash.slice(1):'inicio';for(const k of['inicio','mapa','historico','objetivos','mensagens'])$('v-'+k).hidden=k!==v;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(v==='mapa')risca();rede.pede()}
+addEventListener('hashchange',()=>{rota();if(!subindo)scrollTo(0,0)});rota();
+const roR=new ResizeObserver(()=>risca());roR.observe($('faixas'));document.fonts?.ready.then(risca);
+let geral='';const tempo=setTimeout(()=>{geral='Os dados ainda não chegaram. Se esta página não abrir em instantes, confira a internet.';conf()},10000);
+function conf(){const c=S.config?.geral?.conferido_em,d=c&&new Date(c);$('conf').textContent=geral||(d&&!isNaN(d)?'Conferido em '+d.toLocaleDateString('pt-BR',{day:'numeric',month:'long'})+', às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. Toque num projeto para ver o que falta.':'Abrindo os dados…');$('fora').textContent=S.config?.geral?.fora||'';const q=S.config?.geral?.horarios;$('mquando').textContent=q?'O Claude lê a fila '+q+'.':''}
+const pinta={projetos(){selects();inicio();mapa();hist();objs();recs();if(aberto)detalhe()},ligacoes(){inicio();mapa();if(aberto)detalhe()},historico(){hist();if(aberto)detalhe()},objetivos:objs,recados(){recs();inicio()},pedidos(){geralPed();inicio()},config(){conf();mapa()}};
+const usa=window.claude?.use?window.claude.use('db'):Promise.resolve(null);
+usa.then(d=>{db=d;if(!d){clearTimeout(tempo);geral='Entre na sua conta do Claude para ver os dados.';return conf()}
+  for(const c in S)d.collection(c).limit(1000).onSnapshot(q=>{const o={};q.docs.forEach(x=>o[x.id]=x.data());S[c]=o;if(!q.metadata?.fromCache){clearTimeout(tempo);geral=''}conf();pinta[c]()},()=>{clearTimeout(tempo);geral='Não consegui ler os dados agora. Abra a página de novo daqui a pouco.';conf()});
+}).catch(()=>{geral='Não consegui abrir os dados.';conf()});
+// guarda o rascunho do objetivo quando sai uma versão nova da página
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({t:$('ot').value,f:filtro,m:$('mt').value,r:rasc,p:peca}));hot?.ready?.(d=>{if(d?.t)$('ot').value=d.t;if(d?.m)$('mt').value=d.m;if(d?.r){rasc=d.r;peca=d.p||'';inicio()}if(d?.f){filtro=d.f;mapa()}});
+}
