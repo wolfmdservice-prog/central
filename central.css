@@ -30,19 +30,18 @@ main{padding-block:22px 64px}
 .k.ativo{background:currentColor}.k.planejado{border-style:dashed}
 .k.parado{background:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 5px)}
 .k.concluido{border:4px double currentColor}
-/* seta: uma trilha só. Começa numa ilha de solda e termina na ponta. Verde gira, amarela gira devagar, vermelha fica parada, cinza é o anel fechado */
+/* seta: uma trilha só. Começa numa ilha de solda e termina na ponta. Verde e amarela giram no ritmo dos sinais, vermelha fica parada, cinza é o anel fechado */
 .anel{position:relative;flex:none;display:block}
 .anel svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .anda{--c:#00e676;--c2:#0b7a48}.precisa{--c:#ffc93c;--c2:#8a6710}.travado{--c:#ff4d57;--c2:#8c2530}.inativo{--c:#7c8f87;--c2:#3c4f47}.arquivado{--c:#54645d;--c2:#2b3a34}
-.anel.anda .g{animation:gira 6s linear infinite;will-change:transform}
-.anel.precisa .g{animation:gira 16s linear infinite;will-change:transform}
-.anel text{font:400 24px "JetBrains Mono",ui-monospace,monospace;fill:#eafff4;text-anchor:middle}
+.anel.anda .g,.anel.precisa .g{animation:gira 3.5s linear infinite;will-change:transform}
+.anel text{font:400 21px "JetBrains Mono",ui-monospace,monospace;fill:#eafff4;text-anchor:middle}
 @keyframes gira{to{transform:rotate(360deg)}}
 /* início: grupos por estado */
 .grupo{margin-bottom:26px}
 .trilho{display:flex;gap:14px;align-items:center;margin-bottom:20px}.trilho p{overflow-wrap:anywhere}
-.pasta .anel{position:relative}.pasta .anel::after{content:"";position:absolute;inset:3px;border:1.5px solid var(--c);border-radius:50%;opacity:.45}
-.peca .ag.de{color:var(--mut)}.fora{margin-top:12px}.fora p{margin-bottom:6px}.pts{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-top:6px}.pts i{width:7px;height:7px;border-radius:50%;background:var(--ac)}
+.pasta .anel{position:relative}.pasta .anel::after{content:"";position:absolute;inset:4px;border:1px solid var(--c);border-radius:50%;opacity:.32}
+.peca .ag.de{color:var(--mut)}.fora{margin-top:12px}.fora p{margin-bottom:6px}
 .grupo>h2{font-size:clamp(15px,4.1vw,19px);display:flex;gap:11px;align-items:center;padding-bottom:9px;border-bottom:1px solid transparent;position:relative}.grupo>h2:focus{outline:none}
 .grupo>h2::before{content:"";flex:none;width:9px;height:9px;border-radius:5px;background:var(--ac);box-shadow:0 0 10px var(--ac)}
 .grupo>h2{color:var(--ac)}
