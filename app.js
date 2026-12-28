@@ -45,9 +45,9 @@ const VISTAS=['mapa','historico','objetivos','mensagens'],vista=()=>VISTAS.inclu
 const aqui=m=>{const x=location.hash.match(/^#pasta-(.+)$/);let i='';try{i=x?decodeURIComponent(x[1]):''}catch{}return m[i]?i:''};
 const hashPasta=id=>id?'#pasta-'+encodeURIComponent(id):'#inicio',hashDe=id=>P(id)?hashPasta(lugar({id},pastas())):'#inicio';
 // voltar um nível desfaz a entrada, para o botão voltar do Android e o da página andarem juntos
-const trilha=[];
-function entra(id){trilha.push(location.hash||'#inicio');peca='';location.hash=hashPasta(id)}
-function sai(pai){const h=hashPasta(pai);if(trilha.at(-1)===h){history.back();return}peca='';location.hash=h}
+let trilha=[],pecaAnt='',pecaOnde='';
+function entra(id,k){trilha.push({h:location.hash||'#inicio',k});peca='';location.hash=hashPasta(id)}
+function sai(pai){if(trilha.length)return history.back();peca='';location.hash=hashPasta(pai)}
 const pt=(a,r)=>[50+r*Math.cos(a*Math.PI/180),50+r*Math.sin(a*Math.PI/180)],f1=v=>v.map(x=>x.toFixed(1)).join(' ');
 const arco=(a,b,r)=>`M${f1(pt(a,r))}A${r} ${r} 0 ${b-a>180?1:0} 1 ${f1(pt(b,r))}`;
 const seta=(r,z,n)=>{const N='http://www.w3.org/2000/svg',d=h('span',{c:'anel '+r,style:`width:${z}px;height:${z}px`,'aria-hidden':'true'});
@@ -129,27 +129,35 @@ function inicio(){
   if(!S.projetos)return;if(document.activeElement?.id==='ft'||ouve!=='idle'){adia=true;return}adia=false;
   const ps=lista('projetos'),G=[['anda','trabalhando sozinho','trabalhando sozinhos'],['precisa','trabalhando, com pergunta','trabalhando, com pergunta'],['travado','parado, espera você','parados, esperam você'],['inativo','inativo','inativos'],['plugins','plugin','plugins'],['arquivado','arquivado','arquivados']];
   const m=pastas(),onde=aqui(m),fs=Object.values(m).filter(f=>f.pai===onde).map(f=>{const d=dentro(f.id,m);return{...f,d,cor:corDe(d),g:grupoDe(d)}}),todos=onde?dentro(onde,m):ps;
+  // verde e amarelo valem em qualquer nível: entra a pasta mais alta que já tem a cor, ou o projeto que mora numa pasta de outra cor. Assim o vermelho minimizado nunca os esconde
+  const sobem={anda:[],precisa:[]},acha=(k,id)=>{for(const f of Object.values(m))if(f.pai===id){const d=dentro(f.id,m);if(corDe(d)===k)sobem[k].push({...f,d,cor:k,em:id});else if(d.some(p=>ritmo(p)===k))acha(k,f.id)}
+    if(id!==onde)for(const p of ps)if(lugar(p,m)===id&&ritmo(p)===k)sobem[k].push({...p,em:id})};
+  acha('anda',onde);acha('precisa',onde);
   // plugin parado aparece sempre na aba PLUGINS da raiz, além de estar na pasta dele
-  const cabe=p=>lugar(p,m)===onde||!onde&&grupo(p)==='plugins';
+  const aba0=p=>lugar(p,m)===onde||!onde&&grupo(p)==='plugins'||[...sobem.anda,...sobem.precisa].some(z=>!z.d&&z.id===p.id);
+  // projeto aberto aqui que muda de cor continua à vista até ele fechar; ao trocar de pasta, fecha
+  if(peca!==pecaAnt){pecaAnt=peca;pecaOnde=onde}else if(peca&&pecaOnde!==onde)peca=pecaAnt='';
+  const cabe=p=>aba0(p)||p.id===peca&&todos.some(z=>z.id===p.id);
   if(peca&&!(P(peca)&&cabe({id:peca,...P(peca)})))peca='';
   if(P(peca))aba[grupo(P(peca))]=true;
   const falta1=p=>pend(p).filter(q=>{const r=dada(p,q);return !r||REC[est(r)][0]==='vm'}).length;
+  const em=z=>z.em&&z.em!==onde&&h('span',{c:'ag de'},'em '+m[z.em].nome);
   const circulo=(f,k)=>{const n=f.d.filter(p=>['precisa','travado'].includes(ritmo(p))).reduce((a,p)=>a+falta1(p),0),q=f.d.length===1?'1 projeto':f.d.length?f.d.length+' projetos':'subdivisão';
-    return h('button',{c:'peca pasta','data-f':f.id,'aria-label':f.nome+', pasta'+(f.d.length?' com ':' ')+q+'. '+RIT[f.cor]+(n?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>entra(f.id)},seta(f.cor,72,n||0),h('span',{c:'nm'},f.nome),h('span',{c:'ag'},q),h('span',{c:'pts','aria-hidden':'true'},f.d.slice(0,12).map(p=>h('i',{c:ritmo(p)}))))};
+    return h('button',{c:'peca pasta','data-f':f.id,'aria-label':f.nome+(f.em&&f.em!==onde?', em '+m[f.em].nome:'')+', pasta'+(f.d.length?' com ':' ')+q+'. '+RIT[f.cor]+(n?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>entra(f.id,k)},seta(f.cor,72,n||0),h('span',{c:'nm'},f.nome),em(f),h('span',{c:'ag'},q),h('span',{c:'pts','aria-hidden':'true'},f.d.slice(0,12).map(p=>h('i',{c:ritmo(p)}))))};
   $('ini').replaceChildren(...(onde?[h('div',{c:'trilho'},h('button',{c:'bt b',id:'sobe',on:()=>sai(m[onde].pai)},'Voltar'),h('p',{},caminho(onde,m).map(x=>x.nome).join(' › ')))]:[]),...G.map(([k,um,mt],_,g)=>{
-    const pk=fs.filter(f=>f.g===k),v=ps.filter(p=>cabe(p)&&grupo(p)===k),nt=todos.filter(p=>grupo(p)===k).length,sub=pk.filter(f=>!f.d.length).length,nv=v.length+pk.length;
+    const pk=sobem[k]?sobem[k].filter(z=>z.d):fs.filter(f=>f.g===k),v=ps.filter(p=>cabe(p)&&grupo(p)===k).map(p=>lugar(p,m)===onde||k==='plugins'?p:{...p,em:lugar(p,m)}),nt=todos.filter(p=>grupo(p)===k).length,sub=pk.filter(f=>!f.d.length).length,nv=v.length+pk.length;
     if(onde&&!nt&&!pk.length)return'';
     // pasta com um grupo só já abre à vista; o vermelho continua a pedir o toque
     if(onde&&k!=='travado'&&aba[k]===undefined&&g.every(([z])=>z===k||!todos.some(p=>grupo(p)===z)&&!fs.some(f=>f.g===z)))aba[k]=true;
     const ab=!!aba[k],tit=sub?(nt?nt+' '+(nt===1?um:mt)+' e ':'')+sub+(sub===1?' subdivisão':' subdivisões'):nt+' '+(nt===1?um:mt);
     // quem é deste grupo mas mora numa pasta de outra cor
-    const fora=fs.filter(f=>f.g!==k).map(f=>[f,f.d.filter(p=>grupo(p)===k&&!cabe(p)).length]).filter(z=>z[1]);
+    const fora=sobem[k]||k==='travado'?[]:fs.filter(f=>f.g!==k).map(f=>[f,f.d.filter(p=>grupo(p)===k&&!cabe(p)).length]).filter(z=>z[1]);
     const tudo=[...pk,...v].sort((a,b)=>vezDe(a)-vezDe(b)||(a.prazo||'9').localeCompare(b.prazo||'9')||(b.mudou_em||'').localeCompare(a.mudou_em||'')||a.nome.localeCompare(b.nome));
     return h('section',{c:'grupo '+k},h('h2',{},h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(ab),on:()=>{aba[k]=!ab;if(ab&&P(peca)&&grupo(P(peca))===k)peca='';inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit)),
       !ab?'':[nv?h('div',{c:'pecas'},tudo.flatMap(p=>{if(p.d)return[circulo(p,k)];const n=falta1(p),fc=soltas(p).filter(r=>est(r)==='colar').length;
-        return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+'. '+RIT[ritmo(p)]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(ritmo(p),72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),k==='plugins'&&p.arquivado&&h('span',{c:'ag'},'Arquivado'),p.agendado&&h('span',{c:'ag'},p.agendado),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,ritmo(p))].filter(Boolean)})):fora.length?'':
+        return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+(p.em?', em '+m[p.em].nome:'')+'. '+RIT[ritmo(p)]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(ritmo(p),72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),em(p),k==='plugins'&&p.arquivado&&h('span',{c:'ag'},'Arquivado'),p.agendado&&h('span',{c:'ag'},p.agendado),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,ritmo(p))].filter(Boolean)})):fora.length?'':
       h('p',{c:'vazio'},k==='anda'?'Nenhum projeto está trabalhando sozinho agora.':k==='precisa'?'Nenhum projeto que trabalha perguntou algo.':k==='travado'?'Nada está parado à sua espera.':k==='inativo'?'Nenhum projeto inativo.':k==='plugins'?'Nenhum plugin parado agora.':'Nada arquivado. Toque num projeto inativo para arquivar.'),
-      fora.length?h('div',{c:'fora'},h('p',{c:'mut sm'},nv?'Também dentro de:':'Dentro de:'),h('div',{c:'mini'},fora.map(([f,n])=>h('button',{'data-v':f.id,on:()=>entra(f.id)},seta(f.cor,26),f.nome+': '+n)))):''])}),onde&&!fs.length&&!ps.some(cabe)?h('p',{c:'vazio'},'Esta subdivisão ainda não tem projeto.'):'');
+      fora.length?h('div',{c:'fora'},h('p',{c:'mut sm'},nv?'Também dentro de:':'Dentro de:'),h('div',{c:'mini'},fora.map(([f,n])=>h('button',{'data-v':f.id,on:()=>entra(f.id,k)},seta(f.cor,26),f.nome+': '+n)))):''])}),onde&&!fs.length&&!ps.some(cabe)?h('p',{c:'vazio'},'Esta subdivisão ainda não tem projeto.'):'');
   rede.pede();
 }
 let fio=null,fioPode='off';
@@ -202,14 +210,14 @@ function painel(p,k){
     nc>0&&h('div',{c:'falta'},h('p',{},nc===1?'1 resposta sua ainda não chegou ao projeto.':nc+' respostas suas ainda não chegaram ao projeto.'),h('p',{c:'mut sm'},'Toque em Abrir a conversa: '+(nc===1?'ela vai copiada':'elas vão copiadas juntas')+'. Cole lá, envie e volte para marcar.'),h('button',{c:'bt b',id:'colei',on:()=>feita(st.filter(r=>est(r)==='colar'))},nc===1?'Já colei':'Já colei todas')),
     h('div',{c:'ac',style:'margin-top:14px'},vai,dorme&&h('button',{c:'bt f',id:'arq',on:()=>arquiva(p,k==='inativo')},k==='inativo'?'Arquivar':'Tirar dos arquivados'),h('button',{c:'bt',on:()=>abre(p.id)},'Ver tudo do projeto')),
     vai&&!dorme&&h('p',{c:'mut sm',style:'margin-top:6px'},'Conversa: '+(p.conversa_nome||'projeto no Claude')+'.'),
-    viz.length&&[h('h3',{style:'margin-bottom:8px'},'Ligados a ele'),h('div',{c:'mini'},viz.map(i=>h('button',{on:()=>{if(/inativo|arquivado/.test(ritmo(P(i))))return abre(i);peca=i;const de=location.hash||'#inicio';if(hashDe(i)!==de){trilha.push(de);location.hash=hashDe(i)}inicio();setTimeout(()=>document.querySelector('[data-p="'+CSS.escape(i)+'"]')?.scrollIntoView({block:'center'}),60)}},seta(ritmo(P(i)),26),nome(i))))],
+    viz.length&&[h('h3',{style:'margin-bottom:8px'},'Ligados a ele'),h('div',{c:'mini'},viz.map(i=>h('button',{on:()=>{if(/inativo|arquivado/.test(ritmo(P(i))))return abre(i);peca=i;pecaAnt='';const de=location.hash||'#inicio';if(hashDe(i)!==de){trilha.push({h:de,k:grupo(p)});location.hash=hashDe(i)}inicio();setTimeout(()=>document.querySelector('[data-p="'+CSS.escape(i)+'"]')?.scrollIntoView({block:'center'}),60)}},seta(ritmo(P(i)),26),nome(i))))],
     h('button',{c:'bt vt',id:'volta',on:()=>volta(grupo(p),p.id)},'Minimizar e voltar aos '+COR[grupo(p)]));
 }
 const COR={anda:'verdes',precisa:'amarelos',travado:'vermelhos',inativo:'inativos',arquivado:'arquivados',plugins:'plugins'};
 // fecha o projeto aberto e leva ao começo do grupo dele
 function volta(k,id){
   sobe(k);
-  document.activeElement?.blur?.();if(ouve!=='idle')dit?.stop();ouve='idle';peca='';dica='';if($('dlg').open)$('dlg').close();if(vista()!=='inicio')location.hash=hashDe(id);
+  document.activeElement?.blur?.();if(ouve!=='idle')dit?.stop();ouve='idle';peca='';dica='';if($('dlg').open)$('dlg').close();if(vista()!=='inicio'){trilha=[];location.hash=hashDe(id)}
   aba[k]=true;inicio();
   sobe(k);
 }
@@ -282,7 +290,7 @@ function detalhe(){
   const b=(t,x)=>x?[h('h3',{},t),h('p',{},x)]:[];
   $('dc').replaceChildren(...[
     h('p',{c:'mut',style:'padding-top:10px'},RIT[ritmo(p)]+(p.situacao==='ativo'?'':', '+(SIT[p.situacao]||'').toLowerCase())+(p.tipo==='ferramenta'?', ferramenta':'')+(p.prazo?'. '+curta(p.prazo)+', '+falta(p.prazo)+': '+(p.prazo_texto||'prazo'):'')),
-    ['precisa','travado'].includes(ritmo(p))&&h('div',{c:'pede '+ritmo(p)},'Espera você: '+(p.espera_texto||''),h('div',{},h('button',{c:'bt b',on:()=>{peca=aberto;$('dlg').close();location.hash=hashDe(peca);inicio();setTimeout(()=>document.querySelector('.aberto')?.scrollIntoView({block:'start'}),60)}},'Responder agora'))),
+    ['precisa','travado'].includes(ritmo(p))&&h('div',{c:'pede '+ritmo(p)},'Espera você: '+(p.espera_texto||''),h('div',{},h('button',{c:'bt b',on:()=>{peca=aberto;pecaAnt='';trilha=[];$('dlg').close();location.hash=hashDe(peca);inicio();setTimeout(()=>document.querySelector('.aberto')?.scrollIntoView({block:'start'}),60)}},'Responder agora'))),
     h('button',{c:'bt',style:'margin-top:14px',on:()=>{const i=aberto;$('dlg').close();$('mp').value=i;location.hash='#mensagens';setTimeout(()=>$('mt').focus(),60)}},'Mandar mensagem sobre este projeto'),
     p.agendado&&b('Por que está em pausa',(p.agendado_motivo||'O motivo ainda não apareceu na conversa do projeto.')+' '+p.agendado+'.'),b('Objetivo',p.objetivo),b('Onde está',p.agora),b('Próximo passo',p.proximo),
     h('h3',{},'Última mudança'),h('p',{},longa(p.mudou_em)+'. Fonte: ',link(p.fonte_url,p.fonte||'não informada')),
@@ -420,7 +428,8 @@ const rede=(()=>{
 $('fp').onchange=()=>{nHist=40;hist()};$('mais').onclick=()=>{nHist+=40;hist()};
 $('msm').replaceWith(semMic());$('mvoz').onclick=()=>fala('mt','mparc','mvoz');$('fecha').onclick=()=>$('dlg').close();$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};$('dlg').onclose=()=>aberto='';
 function rota(){const v=vista();for(const k of['inicio','mapa','historico','objetivos','mensagens'])$('v-'+k).hidden=k!==v;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(v==='mapa')risca();rede.pede()}
-addEventListener('hashchange',()=>{if(trilha.at(-1)===(location.hash||'#inicio'))trilha.pop();if(vista()==='inicio')inicio();rota();if(!subindo)scrollTo(0,0)});rota();
+// voltar leva ao grupo de onde ele abriu a pasta
+addEventListener('hashchange',()=>{const u=location.hash||'#inicio',z=trilha.at(-1)?.h===u&&!noInicio?trilha.pop().k:'';noInicio=false;if(u==='#inicio')trilha=[];if(vista()==='inicio')inicio();rota();if(z&&document.querySelector('.grupo.'+z))sobe(z);else if(!subindo)scrollTo(0,0)});let noInicio=false;document.querySelector('nav a[href="#inicio"]').addEventListener('click',()=>{subindo=0;noInicio=location.hash!=='#inicio'&&location.hash!==''});rota();
 const roR=new ResizeObserver(()=>risca());roR.observe($('faixas'));document.fonts?.ready.then(risca);
 let geral='';const tempo=setTimeout(()=>{geral='Os dados ainda não chegaram. Se esta página não abrir em instantes, confira a internet.';conf()},10000);
 function conf(){const c=S.config?.geral?.conferido_em,d=c&&new Date(c);$('conf').textContent=geral||(d&&!isNaN(d)?'Conferido em '+d.toLocaleDateString('pt-BR',{day:'numeric',month:'long'})+', às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. Toque num projeto para ver o que falta.':'Abrindo os dados…');$('fora').textContent=S.config?.geral?.fora||'';const q=S.config?.geral?.horarios;$('mquando').textContent=q?'O Claude lê a fila '+q+'.':''}
