@@ -107,10 +107,11 @@ function copia(x){let ok=false;const a=h('textarea',{style:'position:fixed;top:0
 const pega=()=>modo==='available'||modo==='available_if_summoned'||modo==='available_if_opened';
 function inicio(){
   if(!S.projetos)return;if(document.activeElement?.id==='ft'||ouve!=='idle'){adia=true;return}adia=false;
+  if(P(peca))aba[grupo(P(peca))]=true;
   const ps=lista('projetos'),G=[['anda','trabalhando sozinho','trabalhando sozinhos'],['precisa','trabalhando, com pergunta','trabalhando, com pergunta'],['travado','parado, espera você','parados, esperam você'],['inativo','inativo','inativos'],['plugins','plugin','plugins'],['arquivado','arquivado','arquivados']];
   $('ini').replaceChildren(...G.map(([k,um,mt])=>{
-    const v=ps.filter(p=>grupo(p)===k).sort((a,b)=>(a.prazo||'9').localeCompare(b.prazo||'9')||(b.mudou_em||'').localeCompare(a.mudou_em||'')||a.nome.localeCompare(b.nome)),dobra=DORME.includes(k),ab=!dobra||aba[k],tit=v.length+' '+(v.length===1?um:mt);
-    return h('section',{c:'grupo '+k},h('h2',{},dobra?h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(!!ab),on:()=>{aba[k]=!aba[k];if(!aba[k]&&P(peca)&&grupo(P(peca))===k)peca='';guardaAba();inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit):h('span',{},tit)),
+    const v=ps.filter(p=>grupo(p)===k).sort((a,b)=>(a.prazo||'9').localeCompare(b.prazo||'9')||(b.mudou_em||'').localeCompare(a.mudou_em||'')||a.nome.localeCompare(b.nome)),ab=aba[k],tit=v.length+' '+(v.length===1?um:mt);
+    return h('section',{c:'grupo '+k},h('h2',{},h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(!!ab),on:()=>{aba[k]=!aba[k];if(!aba[k]&&P(peca)&&grupo(P(peca))===k)peca='';inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit)),
       !ab?'':v.length?h('div',{c:'pecas'},v.flatMap(p=>{const n=pend(p).filter(q=>{const r=dada(p,q);return !r||REC[est(r)][0]==='vm'}).length,fc=soltas(p).filter(r=>est(r)==='colar').length;
         return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+'. '+RIT[ritmo(p)]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(ritmo(p),72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),k==='plugins'&&p.arquivado&&h('span',{c:'ag'},'Arquivado'),p.agendado&&h('span',{c:'ag'},p.agendado),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,ritmo(p))].filter(Boolean)})):
       h('p',{c:'vazio'},k==='anda'?'Nenhum projeto está trabalhando sozinho agora.':k==='precisa'?'Nenhum projeto que trabalha perguntou algo.':k==='travado'?'Nada está parado à sua espera.':k==='inativo'?'Nenhum projeto inativo.':k==='plugins'?'Nenhum plugin parado agora.':'Nada arquivado. Toque num projeto inativo para arquivar.'))}));
@@ -123,8 +124,8 @@ function entrega(b,x){
   return(velho?fio.sendToClaude({threadId:velho,text:x}).catch(e=>['not_found','reply_limit','invalid'].includes(e?.code)?novo():Promise.reject(e)):novo()).then(r=>{if(r?.threadId&&r.threadId!==velho)grava('fio',{thread:r.threadId},null,'pedidos')});
 }
 if(window.claude?.use)window.claude.use('comments').then(async c=>{fio=c;const v=async()=>{fioPode=await c?.canSendToClaude?.().catch(()=>'off')||'off'};await v();document.addEventListener('visibilitychange',()=>document.hidden||v());addEventListener('focus',v)}).catch(()=>{});
-let aba={};try{aba=JSON.parse(localStorage.getItem('central-abas'))||{}}catch{}
-const guardaAba=()=>{try{localStorage.setItem('central-abas',JSON.stringify(aba))}catch{}};
+// pedido dele: toda vez que a Central abre, só verdes e amarelos começam abertos. O que ele mexe vale até a página recarregar
+const aba={anda:true,precisa:true};try{localStorage.removeItem('central-abas')}catch{}
 // arquivar: só ele decide; o projeto sai dos inativos e vai para a última aba
 function arquiva(p,v,mudo){
   if(!db)return avisa('Os dados não estão disponíveis agora.');peca='';
@@ -174,7 +175,7 @@ const COR={anda:'verdes',precisa:'amarelos',travado:'vermelhos',inativo:'inativo
 function volta(k){
   sobe(k);
   document.activeElement?.blur?.();if(ouve!=='idle')dit?.stop();ouve='idle';peca='';dica='';if($('dlg').open)$('dlg').close();if(location.hash!=='#inicio'&&location.hash)location.hash='#inicio';
-  if(DORME.includes(k)){aba[k]=true;guardaAba()}inicio();
+  aba[k]=true;inicio();
   sobe(k);
 }
 // leva ao começo do grupo. Confere de novo algumas vezes, porque o teclado fechando ou um dado chegando muda a altura da página
