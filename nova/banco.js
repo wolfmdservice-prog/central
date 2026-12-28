@@ -93,9 +93,9 @@ async function passo() {
   }
   const pronto = f.all.find(x => x.factor_type === 'totp' && x.status === 'verified');
   if (pronto) { fator = pronto.id; novo = false; so('pede'); diz('Digite o código de 6 números do aplicativo autenticador.'); return $('num').focus(); }
-  // cadastro que ficou pela metade não serve mais: a chave só aparece uma vez
-  for (const x of f.all) if (x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id });
-  const { data: c, error: mal } = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Central', friendlyName: 'Celular' });
+  // cadastro pela metade: apaga só o antigo. O recente pode ser um QR aberto agora em outro aparelho
+  for (const x of f.all) if (x.status !== 'verified' && Date.now() - Date.parse(x.created_at) > 9e5) await sb.auth.mfa.unenroll({ factorId: x.id });
+  const { data: c, error: mal } = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Central', friendlyName: 'Celular ' + new Date().toISOString() });
   if (mal) return semRede();
   fator = c.id; novo = true;
   const svg = c.totp.qr_code.replace(/^data:[^,]*,/, '');
@@ -103,7 +103,7 @@ async function passo() {
   $('chave').textContent = c.totp.secret.replace(/(.{4})(?=.)/g, '$1 ');
   $('leva').href = /^otpauth:/.test(c.totp.uri) ? c.totp.uri : '#';
   $('cadastra').hidden = false; $('pede').hidden = false; $('forma').hidden = true;
-  diz('Falta ligar o código do celular. Só você deve ver esta tela.');
+  diz('Falta ligar o código do celular. Só você deve ver esta tela.' + (f.all.length ? ' Se você já leu outro QR, este é novo: apague a entrada Central antiga no aplicativo e leia este.' : ''));
 }
 $('num').oninput = () => { const v = $('num').value.replace(/\D/g, '').slice(0, 6); $('num').value = v; if (v.length === 6) $('pede').requestSubmit(); };
 $('pede').onsubmit = async e => {
@@ -111,6 +111,11 @@ $('pede').onsubmit = async e => {
   $('bn').disabled = true; diz('Conferindo…');
   const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: fator, code }).catch(x => ({ error: x }));
   $('bn').disabled = false; $('num').value = '';
+  if (error && novo) { // ligou por outro aparelho enquanto esta tela estava aberta?
+    const { data: g } = await sb.auth.mfa.listFactors().catch(() => ({}));
+    const ja = g && g.all.find(x => x.factor_type === 'totp' && x.status === 'verified');
+    if (ja) { fator = ja.id; novo = false; so('pede'); $('num').focus(); return diz('O celular já foi ligado em outra tela. Digite o código que aparece agora no aplicativo.'); }
+  }
   if (error) { $('num').focus(); return diz(error.status === 429 ? 'Muitas tentativas. Espere alguns minutos.' : error.status >= 400 && error.status < 500 ? 'Código errado ou vencido. Digite o que aparece agora.' : 'Não consegui conferir. Tente de novo.'); }
   $('qr').removeAttribute('src'); $('chave').textContent = ''; $('leva').removeAttribute('href');
   abre();
