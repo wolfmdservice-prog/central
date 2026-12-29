@@ -129,14 +129,11 @@ const pega=()=>modo==='available'||modo==='available_if_summoned'||modo==='avail
 function inicio(){
   if(!S.projetos)return;if(document.activeElement?.id==='ft'||ouve!=='idle'){adia=true;return}adia=false;
   const ps=lista('projetos'),G=[['anda','trabalhando sozinho','trabalhando sozinhos'],['precisa','trabalhando, com pergunta','trabalhando, com pergunta'],['travado','parado, espera você','parados, esperam você'],['inativo','inativo','inativos'],['plugins','plugin','plugins'],['arquivado','arquivado','arquivados']];
-  const m=pastas(),onde=aqui(m),fs=Object.values(m).filter(f=>f.pai===onde).map(f=>{const d=dentro(f.id,m);const cor=corDe(d);return{...f,d,cor,g:grupoDe(cor==='anda'?d.filter(p=>ritmo(p)!=='anda'):d)}}),todos=onde?dentro(onde,m):ps;
-  // verde e amarelo valem em qualquer nível. No verde entra sempre o próprio projeto que está andando, e a pasta dele fica no grupo do resto que ela tem.
-  // No amarelo entra a pasta mais alta que já tem a cor, ou o projeto que mora numa pasta de outra cor. Assim o vermelho minimizado nunca os esconde
-  const sobem={anda:[],precisa:[]},acha=(k,id)=>{for(const f of Object.values(m))if(f.pai===id){const d=dentro(f.id,m);if(k!=='anda'&&corDe(d)===k)sobem[k].push({...f,d,cor:k,em:id});else if(d.some(p=>ritmo(p)===k))acha(k,f.id)}
-    if(id!==onde)for(const p of ps)if(lugar(p,m)===id&&ritmo(p)===k)sobem[k].push({...p,em:id})};
-  acha('anda',onde);acha('precisa',onde);
+  const sobem={anda:[],precisa:[]},m=pastas(),onde=aqui(m),fs=Object.values(m).filter(f=>f.pai===onde).map(f=>{const d=dentro(f.id,m);const cor=corDe(d);return{...f,d,cor,g:grupoDe(d.some(p=>ritmo(p)==='travado')?d:d.filter(p=>!sobem[ritmo(p)]))}}),todos=onde?dentro(onde,m):ps;
+  // verde e amarelo valem em qualquer nível: entra sempre o próprio projeto, e a pasta dele fica no grupo do resto que ela tem. Assim o vermelho minimizado nunca os esconde
+  for(const p of todos){const l=lugar(p,m);if(l!==onde&&sobem[ritmo(p)])sobem[ritmo(p)].push({...p,em:l})}
   // plugin parado aparece sempre na aba PLUGINS da raiz, além de estar na pasta dele
-  const aba0=p=>lugar(p,m)===onde||!onde&&grupo(p)==='plugins'||[...sobem.anda,...sobem.precisa].some(z=>!z.d&&z.id===p.id);
+  const aba0=p=>lugar(p,m)===onde||!onde&&grupo(p)==='plugins'||[...sobem.anda,...sobem.precisa].some(z=>z.id===p.id);
   // projeto aberto aqui que muda de cor continua à vista até ele fechar; ao trocar de pasta, fecha
   if(peca!==pecaAnt){pecaAnt=peca;pecaOnde=onde}else if(peca&&pecaOnde!==onde)peca=pecaAnt='';
   const cabe=p=>aba0(p)||p.id===peca&&todos.some(z=>z.id===p.id);
@@ -147,7 +144,7 @@ function inicio(){
   const circulo=(f,k)=>{const n=f.d.filter(p=>['precisa','travado'].includes(ritmo(p))).reduce((a,p)=>a+falta1(p),0),q=f.d.length===1?'1 projeto':f.d.length?f.d.length+' projetos':'subdivisão';
     return h('button',{c:'peca pasta','data-f':f.id,'aria-label':f.nome+(f.em&&f.em!==onde?', em '+m[f.em].nome:'')+', pasta'+(f.d.length?' com ':' ')+q+'. '+RIT[f.cor]+(n?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>entra(f.id,k)},seta(f.cor,72,n||0),h('span',{c:'nm'},f.nome),em(f),h('span',{c:'ag'},q))};
   $('ini').replaceChildren(...(onde?[h('div',{id:'topo'},h('button',{c:'bt f',id:'casa',on:()=>document.querySelector('nav a[href="#inicio"]').click()},'Página principal'),h('button',{c:'bt b',id:'sobe',on:()=>sai(m[onde].pai)},'Voltar')),h('div',{c:'trilho'},h('p',{},caminho(onde,m).map(x=>x.nome).join(' › ')))]:[]),...G.map(([k,um,mt],_,g)=>{
-    const pk=sobem[k]?sobem[k].filter(z=>z.d):fs.filter(f=>f.g===k),v=ps.filter(p=>cabe(p)&&grupo(p)===k).map(p=>lugar(p,m)===onde||k==='plugins'?p:{...p,em:lugar(p,m)}),nt=todos.filter(p=>grupo(p)===k).length,sub=pk.filter(f=>f.d.every(p=>ritmo(p)==='anda')).length,nv=v.length+pk.length;
+    const pk=fs.filter(f=>f.g===k),v=ps.filter(p=>cabe(p)&&grupo(p)===k).map(p=>lugar(p,m)===onde||k==='plugins'?p:{...p,em:lugar(p,m)}),nt=todos.filter(p=>grupo(p)===k).length,sub=pk.filter(f=>f.d.every(p=>sobem[ritmo(p)])).length,nv=v.length+pk.length;
     if(onde&&!nt&&!pk.length)return'';
     // pasta com um grupo só já abre à vista; o vermelho continua a pedir o toque
     if(onde&&k!=='travado'&&aba[k]===undefined&&g.every(([z])=>z===k||!todos.some(p=>grupo(p)===z)&&!fs.some(f=>f.g===z)))aba[k]=true;
