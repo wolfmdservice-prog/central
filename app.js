@@ -129,9 +129,10 @@ const pega=()=>modo==='available'||modo==='available_if_summoned'||modo==='avail
 function inicio(){
   if(!S.projetos)return;if(document.activeElement?.id==='ft'||ouve!=='idle'){adia=true;return}adia=false;
   const ps=lista('projetos'),G=[['anda','trabalhando sozinho','trabalhando sozinhos'],['precisa','trabalhando, com pergunta','trabalhando, com pergunta'],['travado','parado, espera você','parados, esperam você'],['inativo','inativo','inativos'],['plugins','plugin','plugins'],['arquivado','arquivado','arquivados']];
-  const m=pastas(),onde=aqui(m),fs=Object.values(m).filter(f=>f.pai===onde).map(f=>{const d=dentro(f.id,m);return{...f,d,cor:corDe(d),g:grupoDe(d)}}),todos=onde?dentro(onde,m):ps;
-  // verde e amarelo valem em qualquer nível: entra a pasta mais alta que já tem a cor, ou o projeto que mora numa pasta de outra cor. Assim o vermelho minimizado nunca os esconde
-  const sobem={anda:[],precisa:[]},acha=(k,id)=>{for(const f of Object.values(m))if(f.pai===id){const d=dentro(f.id,m);if(corDe(d)===k)sobem[k].push({...f,d,cor:k,em:id});else if(d.some(p=>ritmo(p)===k))acha(k,f.id)}
+  const m=pastas(),onde=aqui(m),fs=Object.values(m).filter(f=>f.pai===onde).map(f=>{const d=dentro(f.id,m);const cor=corDe(d);return{...f,d,cor,g:grupoDe(cor==='anda'?d.filter(p=>ritmo(p)!=='anda'):d)}}),todos=onde?dentro(onde,m):ps;
+  // verde e amarelo valem em qualquer nível. No verde entra sempre o próprio projeto que está andando, e a pasta dele fica no grupo do resto que ela tem.
+  // No amarelo entra a pasta mais alta que já tem a cor, ou o projeto que mora numa pasta de outra cor. Assim o vermelho minimizado nunca os esconde
+  const sobem={anda:[],precisa:[]},acha=(k,id)=>{for(const f of Object.values(m))if(f.pai===id){const d=dentro(f.id,m);if(k!=='anda'&&corDe(d)===k)sobem[k].push({...f,d,cor:k,em:id});else if(d.some(p=>ritmo(p)===k))acha(k,f.id)}
     if(id!==onde)for(const p of ps)if(lugar(p,m)===id&&ritmo(p)===k)sobem[k].push({...p,em:id})};
   acha('anda',onde);acha('precisa',onde);
   // plugin parado aparece sempre na aba PLUGINS da raiz, além de estar na pasta dele
@@ -145,8 +146,8 @@ function inicio(){
   const em=z=>z.em&&z.em!==onde&&h('span',{c:'ag de'},'em '+m[z.em].nome);
   const circulo=(f,k)=>{const n=f.d.filter(p=>['precisa','travado'].includes(ritmo(p))).reduce((a,p)=>a+falta1(p),0),q=f.d.length===1?'1 projeto':f.d.length?f.d.length+' projetos':'subdivisão';
     return h('button',{c:'peca pasta','data-f':f.id,'aria-label':f.nome+(f.em&&f.em!==onde?', em '+m[f.em].nome:'')+', pasta'+(f.d.length?' com ':' ')+q+'. '+RIT[f.cor]+(n?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>entra(f.id,k)},seta(f.cor,72,n||0),h('span',{c:'nm'},f.nome),em(f),h('span',{c:'ag'},q))};
-  $('ini').replaceChildren(...(onde?[h('div',{c:'trilho'},h('button',{c:'bt b',id:'sobe',on:()=>sai(m[onde].pai)},'Voltar'),h('p',{},caminho(onde,m).map(x=>x.nome).join(' › ')))]:[]),...G.map(([k,um,mt],_,g)=>{
-    const pk=sobem[k]?sobem[k].filter(z=>z.d):fs.filter(f=>f.g===k),v=ps.filter(p=>cabe(p)&&grupo(p)===k).map(p=>lugar(p,m)===onde||k==='plugins'?p:{...p,em:lugar(p,m)}),nt=todos.filter(p=>grupo(p)===k).length,sub=pk.filter(f=>!f.d.length).length,nv=v.length+pk.length;
+  $('ini').replaceChildren(...(onde?[h('div',{id:'topo'},h('button',{c:'bt f',id:'casa',on:()=>document.querySelector('nav a[href="#inicio"]').click()},'Página principal'),h('button',{c:'bt b',id:'sobe',on:()=>sai(m[onde].pai)},'Voltar')),h('div',{c:'trilho'},h('p',{},caminho(onde,m).map(x=>x.nome).join(' › ')))]:[]),...G.map(([k,um,mt],_,g)=>{
+    const pk=sobem[k]?sobem[k].filter(z=>z.d):fs.filter(f=>f.g===k),v=ps.filter(p=>cabe(p)&&grupo(p)===k).map(p=>lugar(p,m)===onde||k==='plugins'?p:{...p,em:lugar(p,m)}),nt=todos.filter(p=>grupo(p)===k).length,sub=pk.filter(f=>f.d.every(p=>ritmo(p)==='anda')).length,nv=v.length+pk.length;
     if(onde&&!nt&&!pk.length)return'';
     // pasta com um grupo só já abre à vista; o vermelho continua a pedir o toque
     if(onde&&k!=='travado'&&aba[k]===undefined&&g.every(([z])=>z===k||!todos.some(p=>grupo(p)===z)&&!fs.some(f=>f.g===z)))aba[k]=true;
@@ -225,7 +226,7 @@ function volta(k,id){
 // leva ao começo do grupo. Confere de novo algumas vezes, porque o teclado fechando ou um dado chegando muda a altura da página
 let subindo=0;
 function sobe(k){
-  const vez=++subindo,para=()=>{if(subindo===vez)subindo=0},vai=()=>{if(subindo!==vez)return;const g=document.querySelector('.grupo.'+k);if(!g)return;const d=()=>g.getBoundingClientRect().top-10;if(Math.abs(d())>3){scrollTo(0,Math.max(0,scrollY+d()));if(Math.abs(d())>3)g.scrollIntoView({block:'start'})}};
+  const vez=++subindo,para=()=>{if(subindo===vez)subindo=0},vai=()=>{if(subindo!==vez)return;const g=document.querySelector('.grupo.'+k);if(!g)return;const d=()=>g.getBoundingClientRect().top-10-($('topo')?.offsetHeight||0);if(Math.abs(d())>3){scrollTo(0,Math.max(0,scrollY+d()));if(Math.abs(d())>3)g.scrollIntoView({block:'start'})}};
   vai();requestAnimationFrame(vai);for(const ms of[80,200,400,700])setTimeout(vai,ms);setTimeout(()=>{const c=document.querySelector('.grupo.'+k+'>h2');if(subindo===vez&&c){c.tabIndex=-1;c.focus({preventScroll:true})}},420);setTimeout(para,760);
   for(const e of['touchstart','wheel'])addEventListener(e,para,{once:true,passive:true});
 }

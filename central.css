@@ -39,7 +39,7 @@ main{padding-block:22px 64px}
 @keyframes gira{to{transform:rotate(360deg)}}
 /* início: grupos por estado */
 .grupo{margin-bottom:26px}
-.trilho{display:flex;gap:14px;align-items:center;margin-bottom:20px}.trilho p{overflow-wrap:anywhere}
+#topo{position:sticky;top:0;z-index:3;display:flex;gap:14px;align-items:center;padding:10px 0;margin-top:-10px;background:var(--bg)}.trilho{margin:6px 0 20px}.trilho p{overflow-wrap:anywhere}
 .pasta .anel{position:relative}.pasta .anel::after{content:"";position:absolute;inset:4px;border:1px solid var(--c);border-radius:50%;opacity:.32}
 .peca .ag.de{color:var(--mut)}.fora{margin-top:12px}.fora p{margin-bottom:6px}
 .grupo>h2{font-size:clamp(15px,4.1vw,19px);display:flex;gap:11px;align-items:center;padding-bottom:9px;border-bottom:1px solid transparent;position:relative}.grupo>h2:focus{outline:none}
