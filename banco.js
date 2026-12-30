@@ -11,7 +11,7 @@ const sb = supabase.createClient(C.url, C.chave, { auth: { persistSession: true,
 const tem = Object.fromEntries(COLS.map(c => [c, new Map()])), quem = Object.fromEntries(COLS.map(c => [c, []]));
 let pronto = false, ligado = false, lendo = null, corta = () => {}, mal = false, novas = new Set(), junta = 0;
 const tocado = new Map(); // o que chegou ao vivo, com a hora: uma leitura mais velha não desfaz
-const foto = c => ({ docs: [...tem[c]].map(([id, x]) => ({ id, data: () => structuredClone(x.dados) })), metadata: { fromCache: false } });
+const foto = c => ({ docs: [...tem[c]].map(([id, x]) => ({ id, data: () => ({ ...structuredClone(x.dados), ...(c === 'projetos' || c === 'pedidos' ? { _mudou: x.mudou } : {}) }) })), metadata: { fromCache: false } });
 // aviso no alto da página, escrito no banco em config/geral.aviso; vazio, some
 const faixa = () => { const g = tem.config.get('geral'), t = g && g.dados.aviso || ''; $('faixa').textContent = t; $('faixa').hidden = !t; };
 const avisa = c => { if (!pronto) return; c === 'config' && faixa(); quem[c].forEach(([ok]) => ok(foto(c))); };
@@ -99,7 +99,7 @@ function vigia() {
   }, 30000);
 }
 // sinal no alto: se está ao vivo, e o que mudou por último
-const ultima = tudo => { let q = 0, id = ''; for (const c of COLS) if (tudo || c !== 'config') for (const [k, x] of tem[c]) { const d = Date.parse(x.mudou) || 0; if (d > q) { q = d; id = c === 'projetos' ? k : c === 'historico' ? x.dados.projeto : ''; } } return [q, id]; };
+const ultima = tudo => { let q = 0, id = ''; for (const c of COLS) if (tudo || c !== 'config') for (const [k, x] of tem[c]) { const d = Date.parse(x.mudou) || 0; if (d > q) { q = d; id = c === 'projetos' ? k : c === 'historico' || c === 'pedidos' ? x.dados.projeto || '' : ''; } } return [q, id]; };
 let calma = 0;
 function sinal(ja) {
   const e = $('vivo'); if (!e || !pronto) return;

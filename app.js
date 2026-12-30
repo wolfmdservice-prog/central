@@ -28,6 +28,19 @@ const P=id=>S.projetos&&S.projetos[id],nome=id=>P(id)?.nome||id;
 const lista=c=>Object.entries(S[c]||{}).map(([id,d])=>({id,...d}));
 // estado da seta: sai de trabalhando, espera_voce, situacao e arquivado
 const ritmo=p=>p.arquivado?'arquivado':p.situacao==='concluido'?'inativo':p.espera_voce?(p.trabalhando?'precisa':'travado'):p.trabalhando?'anda':'inativo';
+// pulso: cada conversa grava em pedidos/pulso.PROJETO.CONVERSA quando começa, a cada etapa e quando para. O projeto trabalha se alguma conversa dele trabalha.
+// Sem notícia por vale_min (40 por padrão, até 240), o pulso deixa de valer. Projeto sem pulso segue o campo trabalhando dele, até uma conversa dele dizer que parou
+let CRU=null;const quandoFoi=x=>Date.parse(x?._mudou||'')||0;
+function novas(){
+  if(!CRU)return false;const n=Date.now(),viva={},parou={},antes=JSON.stringify(Object.values(S.projetos||{}).map(p=>[p.trabalhando,p.vivas?.length]));
+  for(const x of Object.values(S.pedidos||{})){if(x.tipo!=='pulso'||!x.projeto)continue;const t=quandoFoi(x);
+    if(x.estado==='trabalhando'){if(n-t<Math.min(Math.max(+x.vale_min||40,5),240)*6e4)(viva[x.projeto]??=[]).push({...x,t})}else parou[x.projeto]=Math.max(parou[x.projeto]||0,t)}
+  S.projetos=Object.fromEntries(Object.entries(CRU).map(([id,p])=>{const v=viva[id]?.sort((a,b)=>b.t-a.t),t=v?v[0].t:quandoFoi(p);
+    return[id,v?{...p,trabalhando:true,vivas:v,agendado:'',agendado_motivo:'',visto:t}:p.trabalhando&&!p.agendado&&parou[id]>quandoFoi(p)?{...p,trabalhando:false,fazendo:'',visto:t}:{...p,visto:t}]}));
+  return antes!==JSON.stringify(Object.values(S.projetos).map(p=>[p.trabalhando,p.vivas?.length]));
+}
+const ha=t=>{const m=Math.floor((Date.now()-t)/6e4);return m<1?'agora mesmo':m<60?'há '+m+' min':m<1440?'há '+Math.floor(m/60)+' h':'há '+Math.floor(m/1440)+(m<2880?' dia':' dias')};
+const relogio=(t,c)=>t?h('span',{c,'data-ha':String(t)},ha(t)):'';
 // plugin inativo ou arquivado mora na aba PLUGINS; verde, amarelo ou vermelho fica no grupo da cor
 const DORME=['inativo','arquivado','plugins'],grupo=p=>{const r=ritmo(p);return p.tipo==='ferramenta'&&DORME.includes(r)?'plugins':r};
 // pastas: um documento só, config/pastas {versao,data,itens:[{id,nome,tipo:'pasta'|'projeto',pasta}]}, na ordem em que aparecem. Projeto sem lugar, ou com pasta que não existe, fica solto na raiz
@@ -154,7 +167,7 @@ function inicio(){
     const tudo=[...pk,...v].sort((a,b)=>vezDe(a)-vezDe(b)||(a.prazo||'9').localeCompare(b.prazo||'9')||(b.mudou_em||'').localeCompare(a.mudou_em||'')||a.nome.localeCompare(b.nome));
     return h('section',{c:'grupo '+k},h('h2',{},h('button',{c:'tab',id:'aba-'+k,'aria-expanded':String(ab),on:()=>{aba[k]=!ab;if(ab&&P(peca)&&grupo(P(peca))===k)peca='';inicio();$('aba-'+k)?.focus({preventScroll:true})}},tit)),
       !ab?'':[nv?h('div',{c:'pecas'},tudo.flatMap(p=>{if(p.d)return[circulo(p,k)];const n=falta1(p),fc=soltas(p).filter(r=>est(r)==='colar').length;
-        return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+(p.em?', em '+m[p.em].nome:'')+'. '+RIT[ritmo(p)]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(ritmo(p),72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),em(p),k==='plugins'&&p.arquivado&&h('span',{c:'ag'},'Arquivado'),p.agendado&&h('span',{c:'ag'},p.agendado),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,ritmo(p))].filter(Boolean)})):fora.length?'':
+        return [h('button',{c:'peca','data-p':p.id,'aria-expanded':String(peca===p.id),'aria-label':p.nome+(p.em?', em '+m[p.em].nome:'')+'. '+RIT[ritmo(p)]+(k==='precisa'||k==='travado'?'. '+(n===1?'1 item':n+' itens')+' para você':''),on:()=>{peca=peca===p.id?'':p.id;dica='';inicio();const e=document.querySelector('.aberto');if(e){const r=e.getBoundingClientRect();if(r.bottom>innerHeight)scrollBy({top:Math.min(r.top-150,r.bottom-innerHeight+16),behavior:'smooth'})}}},seta(ritmo(p),72,k==='precisa'||k==='travado'?n:0),h('span',{c:'nm'},p.nome),em(p),k==='plugins'&&p.arquivado&&h('span',{c:'ag'},'Arquivado'),p.agendado?h('span',{c:'ag'},p.agendado):(k==='anda'||k==='precisa')&&relogio(p.visto,'ag'),fc>0&&h('span',{c:'ag col'},'Falta colar '+fc)),peca===p.id&&painel(p,ritmo(p))].filter(Boolean)})):fora.length?'':
       h('p',{c:'vazio'},k==='anda'?'Nenhum projeto está trabalhando sozinho agora.':k==='precisa'?'Nenhum projeto que trabalha perguntou algo.':k==='travado'?'Nada está parado à sua espera.':k==='inativo'?'Nenhum projeto inativo.':k==='plugins'?'Nenhum plugin parado agora.':'Nada arquivado. Toque num projeto inativo para arquivar.'),
       fora.length?h('div',{c:'fora'},h('p',{c:'mut sm'},nv?'Também dentro de:':'Dentro de:'),h('div',{c:'mini'},fora.map(([f,n])=>h('button',{'data-v':f.id,on:()=>entra(f.id,k)},seta(f.cor,26),f.nome+': '+n)))):''])}),onde&&!fs.length&&!ps.some(cabe)?h('p',{c:'vazio'},'Esta subdivisão ainda não tem projeto.'):'');
   rede.pede();
@@ -195,7 +208,7 @@ function painel(p,k){
   const vai=/^https:\/\//.test(p.conversa_url||'')&&h('a',{c:'ir',href:p.conversa_url,target:'_blank',rel:'noopener',id:'ir'},'Abrir a conversa');if(vai)vai.addEventListener('click',copiado);
   const lembra=e=>{e.ontoggle=()=>{escreve=e.open?p.id:escreve===p.id?'':escreve};return e};
   return h('div',{c:'aberto '+k},h('p',{c:'tt nm'},p.nome),h('p',{c:'mut'},(p.agendado?'Em pausa'+(k==='precisa'?', e perguntou algo a você':''):RIT[k])+(p.prazo?'. '+curta(p.prazo)+', '+falta(p.prazo)+': '+(p.prazo_texto||'prazo'):'')+'.'),
-    p.agendado&&[h('h3',{},'Por que está em pausa'),h('p',{id:'motivo'},(p.agendado_motivo||'O motivo ainda não apareceu na conversa do projeto.')+' '+p.agendado+'.')],h('h3',{},k==='travado'?'Onde parou':(k==='anda'||k==='precisa')&&!p.agendado?'O que está fazendo':'Onde ficou'),h('p',{},(p.trabalhando&&p.fazendo)||p.agora||''),
+    p.agendado&&[h('h3',{},'Por que está em pausa'),h('p',{id:'motivo'},(p.agendado_motivo||'O motivo ainda não apareceu na conversa do projeto.')+' '+p.agendado+'.')],h('h3',{},k==='travado'?'Onde parou':(k==='anda'||k==='precisa')&&!p.agendado?'O que está fazendo':'Onde ficou'),p.vivas?p.vivas.map(v=>h('div',{c:'viva'},h('p',{},v.fazendo||'Trabalhando.'),h('p',{c:'mut sm'},DO_CLAUDE.test(v.onde_url||'')?h('a',{href:v.onde_url,target:'_blank',rel:'noopener'},v.conversa||'Abrir a conversa'):v.conversa||'',v.conversa||v.onde_url?', ':'',relogio(v.t,'')))):h('p',{},(p.trabalhando&&p.fazendo)||p.agora||''),p.vivas&&p.agora&&[h('h3',{},'Onde está'),h('p',{},p.agora)],
     dorme&&p.proximo&&[h('h3',{},'Se voltar'),h('p',{},p.proximo)],
     (k==='precisa'||k==='travado')&&[h('h3',{},'O que falta de você'),pend(p).map(q=>{const r=dada(p,q);return h('div',{c:'perg'},h('p',{c:'q'},q.pergunta),q.detalhe&&h('p',{c:'mut sm',style:'margin-top:4px'},q.detalhe),
       q.acoes?.length&&h('div',{c:'lk'},q.acoes.map(a=>link(a.url,a.rotulo))),
@@ -351,7 +364,7 @@ const rede=(()=>{
   const onde=(l,[x,y])=>{let m=1e9,d=0;for(let i=1;i<l.p.length;i++){const [a,b]=l.p[i-1],[c,e]=l.p[i],t=l.ac[i]-l.ac[i-1]||1,u=Math.max(0,Math.min(1,((x-a)*(c-a)+(y-b)*(e-b))/t/t)),k=Math.hypot(a+(c-a)*u-x,b+(e-b)*u-y);if(k<m){m=k;d=l.ac[i-1]+u*t}}return d};
   const poe=(p,o={})=>{const l={p,ac:med(p),pai:o.pai||null,k:o.k||'',filhos:0,fim:o.fim!==false};l.t=l.ac.at(-1);if(l.pai){l.em=onde(l.pai,p[0]);l.pai.filhos++}L.push(l);return l};
   const sorte=n=>()=>{n=(n+0x6D2B79F5)|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-  function monta(){
+  function pulsa(){
     ped=0;for(const g of S1)for(const a of g.st)a.an?.cancel();const sy=scrollY,ret=e=>{const r=e.getBoundingClientRect();return{x:r.left,y:r.top+sy,w:r.width,h:r.height,r:r.right,b:r.bottom+sy}};
     W=document.documentElement.clientWidth;H=F.clientHeight;if(!W||!H)return;
     const C=Math.ceil(W/G)+1,N=Math.ceil(H/G)+1,duro=new Uint8Array(C*N),mole=new Uint8Array(C*N);L=[];S1=[];
@@ -425,10 +438,11 @@ addEventListener('hashchange',()=>{const u=location.hash||'#inicio',z=trilha.at(
 const roR=new ResizeObserver(()=>risca());roR.observe($('faixas'));document.fonts?.ready.then(risca);
 let geral='';const tempo=setTimeout(()=>{geral='Os dados ainda não chegaram. Se esta página não abrir em instantes, confira a internet.';conf()},10000);
 function conf(){const c=S.config?.geral?.conferido_em,d=c&&new Date(c);$('conf').textContent=geral||(d&&!isNaN(d)?'Conferido em '+d.toLocaleDateString('pt-BR',{day:'numeric',month:'long'})+', às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'. Toque num projeto para ver o que falta.':'Abrindo os dados…');$('fora').textContent=S.config?.geral?.fora||'';const q=S.config?.geral?.horarios;$('mquando').textContent=q?'O Claude lê a fila '+q+'.':''}
-const pinta={projetos(){selects();inicio();mapa();hist();objs();recs();if(aberto)detalhe()},ligacoes(){inicio();mapa();if(aberto)detalhe()},historico(){hist();if(aberto)detalhe()},objetivos:objs,recados(){recs();inicio()},pedidos(){},config(){conf();inicio();mapa()}};
+const pinta={projetos(){selects();inicio();mapa();hist();objs();recs();if(aberto)detalhe()},ligacoes(){inicio();mapa();if(aberto)detalhe()},historico(){hist();if(aberto)detalhe()},objetivos:objs,recados(){recs();inicio()},pedidos(){if(S.projetos)pinta.projetos()},config(){conf();inicio();mapa()}};
+setInterval(()=>{if(document.hidden)return;if(novas())pinta.projetos();else document.querySelectorAll('[data-ha]').forEach(e=>{const x=ha(+e.dataset.ha);if(e.textContent!==x)e.textContent=x})},20000);
 const usa=window.claude?.use?window.claude.use('db'):Promise.resolve(null);
 usa.then(d=>{db=d;if(!d){clearTimeout(tempo);geral='Entre na sua conta do Claude para ver os dados.';return conf()}
-  for(const c in S)d.collection(c).limit(1000).onSnapshot(q=>{const o={};q.docs.forEach(x=>o[x.id]=x.data());S[c]=o;if(!q.metadata?.fromCache){clearTimeout(tempo);geral=''}conf();pinta[c]()},()=>{clearTimeout(tempo);geral='Não consegui ler os dados agora. Abra a página de novo daqui a pouco.';conf()});
+  for(const c in S)d.collection(c).limit(1000).onSnapshot(q=>{const o={};q.docs.forEach(x=>o[x.id]=x.data());if(c==='projetos')CRU=o;S[c]=o;if(c==='projetos'||c==='pedidos')novas();if(!q.metadata?.fromCache){clearTimeout(tempo);geral=''}conf();pinta[c]()},()=>{clearTimeout(tempo);geral='Não consegui ler os dados agora. Abra a página de novo daqui a pouco.';conf()});
 }).catch(()=>{geral='Não consegui abrir os dados.';conf()});
 // guarda o rascunho do objetivo quando sai uma versão nova da página
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({t:$('ot').value,f:filtro,m:$('mt').value,r:rasc,p:peca}));hot?.ready?.(d=>{if(d?.t)$('ot').value=d.t;if(d?.m)$('mt').value=d.m;if(d?.r){rasc=d.r;peca=d.p||'';inicio()}if(d?.f){filtro=d.f;mapa()}});
